@@ -1,7 +1,7 @@
-# OmniVault 🔐
+# Vault Dupe 🔐
 ### Intelligent Storage Analyzer & Deduplication Engine
 
-OmniVault is a Java-based desktop storage intelligence and deduplication system that identifies redundant files, detects visually similar images, and helps reclaim wasted disk space.
+Vault Dupe is a Java-based desktop storage intelligence and deduplication system that identifies redundant files, detects visually similar images, and helps reclaim wasted disk space.
 
 It combines multi-stage file filtration, perceptual image hashing, and interactive storage visualization for efficient and safer storage management.
 
@@ -16,7 +16,7 @@ It combines multi-stage file filtration, perceptual image hashing, and interacti
 
 ## 🏛 System Architecture
 
-OmniVault follows a decoupled three-tier architecture:
+Vault Dupe follows a decoupled three-tier architecture:
 
 ```text
 +--------------------------------------------------------------------------+
@@ -95,8 +95,8 @@ Image Input → Grayscale → 9 × 8 Downsampling
 **Prerequisites:** JDK 17+, Maven 3.8+, JavaFX 17+.
 
 ```bash
-git clone https://github.com/your-username/omnivault.git
-cd omnivault
+git clone https://github.com/your-username/vault-dupe.git
+cd vault-dupe
 mvn clean package
 mvn javafx:run
 ```
@@ -104,8 +104,8 @@ mvn javafx:run
 ## 📁 Project Structure
 
 ```text
-omnivault/
-├── src/main/java/com/omnivault/
+vault-dupe/
+├── src/main/java/com/vaultdupe/
 │   ├── core/
 │   │   ├── engine/
 │   │   ├── model/
@@ -132,4 +132,4 @@ MIT License
 
 ---
 
-**OmniVault — Smarter Storage. Faster Scanning. Safer Cleanup.**
+**Vault Dupe — Smarter Storage. Faster Scanning. Safer Cleanup.**
