@@ -64,3 +64,6 @@
 .chart-plot-background { -fx-background-color: #111516; }
 .chart-vertical-grid-lines, .chart-horizontal-grid-lines { -fx-stroke: #252c2d; }
 .default-color0.chart-bar { -fx-bar-fill: #709b93; }
+.window-control { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: #d8e0df; -fx-font-size: 17px; -fx-padding: 5 10; }
+.window-control:hover { -fx-background-color: #2a3533; }
+.window-control:last { -fx-text-fill: #e9eeee; }
