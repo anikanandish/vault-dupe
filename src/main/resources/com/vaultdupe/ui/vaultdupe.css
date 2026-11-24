@@ -67,3 +67,11 @@
 .window-control { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: #d8e0df; -fx-font-size: 17px; -fx-padding: 5 10; }
 .window-control:hover { -fx-background-color: #2a3533; }
 .window-control:last { -fx-text-fill: #e9eeee; }
+.sidebar { -fx-background-color: #101414; -fx-border-color: #29302f; -fx-border-width: 0 1 0 0; -fx-padding: 24 12; }
+.sidebar-brand { -fx-text-fill: #edf2f1; -fx-font-size: 18px; -fx-font-weight: bold; -fx-padding: 0 8 14 8; }
+.sidebar-caption { -fx-text-fill: #778280; -fx-font-size: 10px; -fx-font-weight: bold; -fx-padding: 8 10 3 10; }
+.sidebar-nav { -fx-background-color: transparent; -fx-text-fill: #aab5b3; -fx-alignment: center-left; -fx-padding: 12 14; -fx-font-weight: normal; }
+.sidebar-nav:hover { -fx-background-color: #1b2926; -fx-text-fill: #eff5f3; }
+.donut-percent { -fx-text-fill: #e9eeee; -fx-font-size: 22px; -fx-font-weight: bold; }
+.default-color0.chart-pie { -fx-pie-color: #709b93; }
+.default-color1.chart-pie { -fx-pie-color: #29302f; }

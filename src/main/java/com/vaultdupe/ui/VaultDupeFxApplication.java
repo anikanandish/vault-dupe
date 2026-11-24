@@ -32,6 +32,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.chart.BarChart;
 import javafx.scene.chart.CategoryAxis;
 import javafx.scene.chart.NumberAxis;
+import javafx.scene.chart.PieChart;
 import javafx.scene.chart.XYChart;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -43,7 +44,9 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Circle;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
 
@@ -61,6 +64,12 @@ public final class VaultDupeFxApplication extends Application {
     private final ObservableList<ClusterRow> clusterRows = FXCollections.observableArrayList();
     private final TableView<ClusterRow> clusterTable = new TableView<>();
     private final TableView<FileEntry> fileTable = new TableView<>();
+    private final TableView<FileRecord> allFilesTable = new TableView<>();
+    private final TabPane views = new TabPane();
+    private final PieChart driveUsageChart = new PieChart();
+    private final Label drivePercent = new Label("—%");
+    private final Label driveCaption = new Label("Select a folder");
+    private ScrollPane pageScroll;
     private final ComboBox<FileEntry> keeperPicker = new ComboBox<>();
     private final Label folderLabel = new Label("Choose a folder to begin");
     private final Label statusLabel = new Label("Ready");
@@ -104,11 +113,12 @@ public final class VaultDupeFxApplication extends Application {
         BorderPane root = new BorderPane();
         root.getStyleClass().add("app-root");
         root.setTop(buildHeader(stage));
-        ScrollPane page = new ScrollPane(buildMainContent());
-        page.setFitToWidth(true);
-        page.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        page.getStyleClass().add("page-scroll");
-        root.setCenter(page);
+        root.setLeft(buildSidebar(stage));
+        pageScroll = new ScrollPane(buildMainContent());
+        pageScroll.setFitToWidth(true);
+        pageScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        pageScroll.getStyleClass().add("page-scroll");
+        root.setCenter(pageScroll);
         Scene scene = new Scene(root, 1180, 800);
         var css = getClass().getResource("/com/vaultdupe/ui/vaultdupe.css");
         if (css != null) scene.getStylesheets().add(css.toExternalForm());
@@ -121,6 +131,7 @@ public final class VaultDupeFxApplication extends Application {
         if (demoRoot.toFile().isDirectory()) {
             selectedRoot = demoRoot;
             folderLabel.setText(demoRoot.toString());
+            updateDriveUsage(demoRoot);
             statusLabel.setText("Demo folder ready — click Scan demo");
         }
         updateActionButtons();
@@ -207,9 +218,11 @@ public final class VaultDupeFxApplication extends Application {
         VBox.setVgrow(results, Priority.ALWAYS);
         Tab duplicatesTab = new Tab("Duplicate review", workArea);
         duplicatesTab.setClosable(false);
-        Tab storageTab = new Tab("Storage map", storageTreemap);
+        Tab storageTab = new Tab("Storage map", buildStorageView());
         storageTab.setClosable(false);
-        TabPane views = new TabPane(duplicatesTab, storageTab);
+        Tab filesTab = new Tab("All files", buildAllFilesView());
+        filesTab.setClosable(false);
+        views.getTabs().setAll(duplicatesTab, filesTab, storageTab);
         VBox.setVgrow(views, Priority.ALWAYS);
 
         Label safetyNote = new Label("Scans are read-only. Recovery actions happen only when you choose them.");
@@ -218,6 +231,54 @@ public final class VaultDupeFxApplication extends Application {
                 buildTypeChartPanel(), views, safetyNote);
         content.setPadding(new Insets(10, 28, 24, 28));
         return content;
+    }
+
+    private VBox buildSidebar(Stage stage) {
+        Label brand = new Label("◈  VaultDupe");
+        brand.getStyleClass().add("sidebar-brand");
+        Label mainMenu = new Label("MAIN MENU");
+        mainMenu.getStyleClass().add("sidebar-caption");
+        VBox menu = new VBox(8, mainMenu,
+                navButton("⌂   Overview", () -> { pageScroll.setVvalue(0); views.getSelectionModel().select(0); }),
+                navButton("≡   Files", () -> views.getSelectionModel().select(1)),
+                navButton("⌕   Duplicate Scanner", () -> views.getSelectionModel().select(0)),
+                navButton("◉   Storage", () -> views.getSelectionModel().select(2)));
+        Label workspace = new Label("WORKSPACE");
+        workspace.getStyleClass().add("sidebar-caption");
+        Button activity = navButton("◷   Activity", () -> showHistory(stage));
+        VBox sidebar = new VBox(28, brand, menu, workspace, activity);
+        sidebar.getStyleClass().add("sidebar");
+        sidebar.setPrefWidth(205);
+        sidebar.setMinWidth(175);
+        return sidebar;
+    }
+
+    private Button navButton(String text, Runnable action) {
+        Button button = new Button(text);
+        button.getStyleClass().add("sidebar-nav");
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setOnAction(event -> action.run());
+        return button;
+    }
+
+    private VBox buildAllFilesView() {
+        Label heading = new Label("All scanned files");
+        heading.getStyleClass().add("section-title");
+        Label help = new Label("Files found in the most recent scan. Duplicate groups remain available in Duplicate review.");
+        help.getStyleClass().add("muted");
+        TableColumn<FileRecord, String> path = new TableColumn<>("File path");
+        path.setCellValueFactory(row -> new SimpleStringProperty(row.getValue().path().toString()));
+        TableColumn<FileRecord, String> size = new TableColumn<>("Size");
+        size.setCellValueFactory(row -> new SimpleStringProperty(row.getValue().formattedSize()));
+        TableColumn<FileRecord, String> category = new TableColumn<>("Type");
+        category.setCellValueFactory(row -> new SimpleStringProperty(row.getValue().category().name()));
+        allFilesTable.getColumns().setAll(List.of(path, size, category));
+        allFilesTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        allFilesTable.setPlaceholder(new Label("Scan a folder to list its files"));
+        VBox page = new VBox(14, heading, help, allFilesTable);
+        page.setPadding(new Insets(22));
+        VBox.setVgrow(allFilesTable, Priority.ALWAYS);
+        return page;
     }
 
     private VBox buildDetailsPanel() {
@@ -282,6 +343,55 @@ public final class VaultDupeFxApplication extends Application {
         return chartPanel;
     }
 
+    private VBox buildStorageView() {
+        driveUsageChart.setLabelsVisible(false);
+        driveUsageChart.setLegendVisible(false);
+        driveUsageChart.setStartAngle(90);
+        driveUsageChart.setClockwise(true);
+        driveUsageChart.setPrefSize(250, 240);
+        driveUsageChart.setMinSize(220, 220);
+        Circle hole = new Circle(62, javafx.scene.paint.Color.web("#151819"));
+        drivePercent.getStyleClass().add("donut-percent");
+        driveCaption.getStyleClass().add("muted-small");
+        VBox center = new VBox(1, drivePercent, driveCaption);
+        center.setAlignment(Pos.CENTER);
+        StackPane donut = new StackPane(driveUsageChart, hole, center);
+        Label driveTitle = new Label("Drive usage");
+        driveTitle.getStyleClass().add("section-title");
+        VBox driveCard = new VBox(10, driveTitle, donut);
+        driveCard.getStyleClass().add("details-panel");
+        driveCard.setAlignment(Pos.CENTER);
+        driveCard.setPadding(new Insets(16));
+        Label mapTitle = new Label("Folder storage map");
+        mapTitle.getStyleClass().add("section-title");
+        VBox map = new VBox(10, mapTitle, storageTreemap);
+        map.getStyleClass().add("details-panel");
+        map.setPadding(new Insets(16));
+        VBox.setVgrow(storageTreemap, Priority.ALWAYS);
+        VBox page = new VBox(16, driveCard, map);
+        page.setPadding(new Insets(18));
+        page.setFillWidth(true);
+        return page;
+    }
+
+    private void updateDriveUsage(Path folder) {
+        if (folder == null) return;
+        try {
+            var store = java.nio.file.Files.getFileStore(folder);
+            long total = store.getTotalSpace();
+            long free = store.getUsableSpace();
+            if (total <= 0) return;
+            long used = Math.max(0, total - free);
+            driveUsageChart.setData(FXCollections.observableArrayList(
+                    new PieChart.Data("Used", used), new PieChart.Data("Free", free)));
+            drivePercent.setText(String.format(Locale.ROOT, "%.0f%%", used * 100.0 / total));
+            driveCaption.setText("used");
+        } catch (IOException ignored) {
+            drivePercent.setText("—%");
+            driveCaption.setText("drive unavailable");
+        }
+    }
+
     private VBox metricCard(String caption, Label value) {
         Label title = new Label(caption);
         title.getStyleClass().add("metric-caption");
@@ -341,6 +451,7 @@ public final class VaultDupeFxApplication extends Application {
         if (folder != null) {
             selectedRoot = folder.toPath().toAbsolutePath().normalize();
             folderLabel.setText(selectedRoot.toString());
+            updateDriveUsage(selectedRoot);
             statusLabel.setText("Folder selected");
         }
     }
@@ -353,6 +464,7 @@ public final class VaultDupeFxApplication extends Application {
         }
         selectedRoot = demoRoot;
         folderLabel.setText(demoRoot.toString());
+        updateDriveUsage(demoRoot);
         startScan();
     }
 
@@ -399,6 +511,7 @@ public final class VaultDupeFxApplication extends Application {
 
     private void showScanResult(ScanResult result) {
         activeSessionId = result.sessionId();
+        allFilesTable.setItems(FXCollections.observableArrayList(result.scannedFiles()));
         filesMetric.setText(Long.toString(result.filesScanned()));
         groupsMetric.setText(Integer.toString(result.clusters().size()));
         spaceMetric.setText(formatBytes(result.estimatedWastedBytes()));
