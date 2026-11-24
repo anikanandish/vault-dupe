@@ -50,3 +50,11 @@ SQLite tables: `scan_sessions`, `duplicate_groups`, `duplicate_items`, `hash_cac
 ## Demo folder
 
 The `demo-files` folder includes independent examples for exact byte copies, re-encoded images, resized images, a subtle visual edit, and unrelated files. Start the desktop app from this repository and click **Scan demo**; the demo folder is selected automatically. Use **Choose folder** to browse elsewhere.
+
+## Understanding scan results
+
+- **Identical files**: SHA-256 confirms the file contents are byte-for-byte identical. If you choose, you can keep one and move another to the Recycle Bin. The scan itself never changes files.
+- **Similar images**: the scanner compares a 64-bit difference hash (dHash). The displayed percentage means hash-bit agreement, not a probability or proof that pictures are duplicates. Always compare the previews; visual matches cannot be hard-linked by this app.
+- **Possible space**: an estimate assuming you decide to keep one file from each group. For visual matches it is only a rough upper bound, since the images may be meaningfully different.
+- **Keep this file / File to act on**: choose both explicitly. The app no longer preselects a file that might be moved.
+- **Skipped files and warnings**: files that could not be read, changed during scanning, or could not be decoded as images. They are not files the app is asking to remove.

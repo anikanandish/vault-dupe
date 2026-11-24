@@ -64,6 +64,7 @@ public final class VaultDupeFxApplication extends Application {
     private final Label spaceMetric = new Label("—");
     private final Label selectedDetails = new Label("Select a duplicate group and file to inspect it.");
     private final Label keeperDetails = new Label("Choose which copy to keep.");
+    private final Label matchExplanation = new Label("Choose a match group to see what VaultDupe found.");
     private final ImageView selectedPreview = preview();
     private final ImageView keeperPreview = preview();
     private final ProgressBar progressBar = new ProgressBar(0);
@@ -143,7 +144,7 @@ public final class VaultDupeFxApplication extends Application {
         HBox metrics = new HBox(14,
                 metricCard("FILES SCANNED", filesMetric),
                 metricCard("DUPLICATE GROUPS", groupsMetric),
-                metricCard("ESTIMATED RECOVERABLE", spaceMetric));
+                metricCard("POSSIBLE SPACE (REVIEW FIRST)", spaceMetric));
         metrics.getChildren().forEach(node -> HBox.setHgrow(node, Priority.ALWAYS));
 
         Button browse = new Button("Choose folder");
@@ -194,21 +195,23 @@ public final class VaultDupeFxApplication extends Application {
     }
 
     private VBox buildDetailsPanel() {
-        Label heading = new Label("Compare copies");
+        Label heading = new Label("Review this match");
         heading.getStyleClass().add("section-title");
-        Label keeperLabel = new Label("Keep this copy");
+        matchExplanation.setWrapText(true);
+        matchExplanation.getStyleClass().add("muted-small");
+        Label keeperLabel = new Label("1. Choose the copy to keep");
         keeperLabel.getStyleClass().add("field-label");
         keeperPicker.setMaxWidth(Double.MAX_VALUE);
-        keeperPicker.setPromptText("Select a keeper");
+        keeperPicker.setPromptText("Choose a file to keep");
         keeperPicker.setOnAction(event -> updateComparison());
 
-        Label selectedLabel = new Label("Selected file");
+        Label selectedLabel = new Label("2. Choose the file to act on");
         selectedLabel.getStyleClass().add("field-label");
         HBox previews = new HBox(12,
-                imageCard("KEEP", keeperPreview, keeperDetails),
-                imageCard("SELECTED", selectedPreview, selectedDetails));
+                imageCard("KEEP THIS FILE", keeperPreview, keeperDetails),
+                imageCard("FILE TO ACT ON", selectedPreview, selectedDetails));
         previews.getChildren().forEach(node -> HBox.setHgrow(node, Priority.ALWAYS));
-        fileTable.setPlaceholder(new Label("Select a group to see its files"));
+        fileTable.setPlaceholder(new Label("Choose a match group, then select a file here"));
         fileTable.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, newValue) -> updateComparison());
         Label actionHeading = new Label("Recovery action");
         actionHeading.getStyleClass().add("field-label");
@@ -219,10 +222,10 @@ public final class VaultDupeFxApplication extends Application {
         trashButton.setMaxWidth(Double.MAX_VALUE);
         hardLinkButton.setMaxWidth(Double.MAX_VALUE);
         VBox actionButtons = new VBox(8, trashButton, hardLinkButton);
-        Label actionHelp = new Label("Hard links work only for exact copies on the same file system. Trash sends a file to the OS Recycle Bin.");
+        Label actionHelp = new Label("A scan never deletes anything. Move to Recycle Bin is reversible. Hard link is available only for byte-identical files. Similar-looking images are suggestions; compare them before acting.");
         actionHelp.getStyleClass().add("muted-small");
         actionHelp.setWrapText(true);
-        VBox panel = new VBox(10, heading, keeperLabel, keeperPicker, selectedLabel, fileTable,
+        VBox panel = new VBox(10, heading, matchExplanation, keeperLabel, keeperPicker, selectedLabel, fileTable,
                 previews, actionHeading, actionButtons, actionHelp);
         panel.getStyleClass().add("details-panel");
         panel.setPadding(new Insets(16));
@@ -259,11 +262,11 @@ public final class VaultDupeFxApplication extends Application {
         clusterTable.setPlaceholder(new Label("Choose a folder and start a scan"));
         TableColumn<ClusterRow, String> matchColumn = new TableColumn<>("Match");
         matchColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().matchType()));
-        TableColumn<ClusterRow, String> similarityColumn = new TableColumn<>("Similarity");
+        TableColumn<ClusterRow, String> similarityColumn = new TableColumn<>("Hash result");
         similarityColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().similarity()));
         TableColumn<ClusterRow, Number> countColumn = new TableColumn<>("Files");
         countColumn.setCellValueFactory(value -> new SimpleIntegerProperty(value.getValue().files.size()));
-        TableColumn<ClusterRow, String> spaceColumn = new TableColumn<>("Potential space");
+        TableColumn<ClusterRow, String> spaceColumn = new TableColumn<>("Possible space*");
         spaceColumn.setCellValueFactory(value -> new SimpleStringProperty(formatBytes(value.getValue().wastedBytes())));
         clusterTable.getColumns().setAll(List.of(matchColumn, similarityColumn, countColumn, spaceColumn));
         matchColumn.setPrefWidth(140);
@@ -365,13 +368,19 @@ public final class VaultDupeFxApplication extends Application {
             keeperPicker.getItems().clear();
             selectedDetails.setText("Select a duplicate group and file to inspect it.");
             keeperDetails.setText("Choose which copy to keep.");
+            matchExplanation.setText("Choose a match group to see what VaultDupe found.");
             updateActionButtons();
             return;
         }
+        matchExplanation.setText(row.cluster.matchType() == MatchType.EXACT_BINARY
+                ? "Exact match: SHA-256 confirms these files have identical contents. Keeping one and moving another to the Recycle Bin can reclaim the duplicate file's size."
+                : "Visual suggestion: these images have similar 64-bit difference hashes. The percentage is hash-bit agreement, not a probability that they are duplicates. Compare the previews before taking action.");
         fileTable.setItems(row.files);
         keeperPicker.setItems(row.files);
-        if (!row.files.isEmpty()) keeperPicker.getSelectionModel().select(0);
-        fileTable.getSelectionModel().select(row.files.size() > 1 ? 1 : 0);
+        keeperPicker.getSelectionModel().clearSelection();
+        fileTable.getSelectionModel().clearSelection();
+        keeperDetails.setText("Choose the file you want to keep.");
+        selectedDetails.setText("Choose a file in the list above to act on.");
         updateComparison();
     }
 
@@ -468,7 +477,7 @@ public final class VaultDupeFxApplication extends Application {
             TableColumn<ScanSessionSummary, String> state = historyStringColumn("State", ScanSessionSummary::state, 90);
             TableColumn<ScanSessionSummary, Number> files = historyNumberColumn("Files", ScanSessionSummary::filesScanned, 75);
             TableColumn<ScanSessionSummary, Number> groups = historyNumberColumn("Groups", ScanSessionSummary::duplicateGroups, 75);
-            TableColumn<ScanSessionSummary, Number> potentialSpace = historyNumberColumn("Potential space", ScanSessionSummary::estimatedWastedBytes, 140);
+            TableColumn<ScanSessionSummary, Number> potentialSpace = historyNumberColumn("Possible space*", ScanSessionSummary::estimatedWastedBytes, 140);
             potentialSpace.setCellFactory(column -> new javafx.scene.control.TableCell<>() {
                 @Override protected void updateItem(Number item, boolean empty) {
                     super.updateItem(item, empty);
@@ -558,8 +567,9 @@ public final class VaultDupeFxApplication extends Application {
             this.cluster = cluster;
             this.files = FXCollections.observableArrayList(cluster.files().stream().map(FileEntry::new).toList());
         }
-        String matchType() { return cluster.matchType() == MatchType.EXACT_BINARY ? "Exact match" : "Visual match"; }
-        String similarity() { return String.format(Locale.ROOT, "%.1f%%", cluster.similarityScore()); }
+        String matchType() { return cluster.matchType() == MatchType.EXACT_BINARY ? "Identical files" : "Similar images"; }
+        String similarity() { return cluster.matchType() == MatchType.EXACT_BINARY
+                ? "SHA-256 same" : String.format(Locale.ROOT, "%.1f%% hash", cluster.similarityScore()); }
         long wastedBytes() {
             if (files.size() < 2) return 0;
             if (cluster.matchType() == MatchType.EXACT_BINARY)
@@ -578,3 +588,4 @@ public final class VaultDupeFxApplication extends Application {
         }
     }
 }
+
