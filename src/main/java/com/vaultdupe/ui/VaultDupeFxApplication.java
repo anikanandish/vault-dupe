@@ -193,14 +193,15 @@ public final class VaultDupeFxApplication extends Application {
         VBox.setVgrow(results, Priority.ALWAYS);
         Tab duplicatesTab = new Tab("Duplicate review", workArea);
         duplicatesTab.setClosable(false);
-        Tab storageTab = new Tab("Storage map", buildStorageView());
+        Tab storageTab = new Tab("Storage map", storageTreemap);
         storageTab.setClosable(false);
         TabPane views = new TabPane(duplicatesTab, storageTab);
         VBox.setVgrow(views, Priority.ALWAYS);
 
         Label safetyNote = new Label("Scans are read-only. Recovery actions happen only when you choose them.");
         safetyNote.getStyleClass().add("safety-note");
-        VBox content = new VBox(16, pageTitle, description, metrics, folderBar, scanControls, views, safetyNote);
+        VBox content = new VBox(16, pageTitle, description, metrics, folderBar, scanControls,
+                buildTypeChartPanel(), views, safetyNote);
         content.setPadding(new Insets(10, 28, 24, 28));
         return content;
     }
@@ -245,7 +246,7 @@ public final class VaultDupeFxApplication extends Application {
         return panel;
     }
 
-    private VBox buildStorageView() {
+    private VBox buildTypeChartPanel() {
         Label chartTitle = new Label("Storage by file type");
         chartTitle.getStyleClass().add("section-title");
         Label chartHelp = new Label("Long bars show which file types use the most space. The chart scales with the window.");
@@ -263,16 +264,8 @@ public final class VaultDupeFxApplication extends Application {
         chartPanel.getStyleClass().add("details-panel");
         chartPanel.setPadding(new Insets(18));
         VBox.setVgrow(typeChart, Priority.ALWAYS);
-        Label mapTitle = new Label("Folder map");
-        mapTitle.getStyleClass().add("section-title");
-        VBox mapPanel = new VBox(10, mapTitle, storageTreemap);
-        mapPanel.getStyleClass().add("details-panel");
-        mapPanel.setPadding(new Insets(18));
-        VBox.setVgrow(storageTreemap, Priority.ALWAYS);
-        VBox view = new VBox(16, chartPanel, mapPanel);
-        view.setPadding(new Insets(18));
-        view.setFillWidth(true);
-        return view;
+        chartPanel.setMaxWidth(Double.MAX_VALUE);
+        return chartPanel;
     }
 
     private VBox metricCard(String caption, Label value) {
