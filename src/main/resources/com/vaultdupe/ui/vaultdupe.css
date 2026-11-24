@@ -56,3 +56,11 @@
 .dialog-pane { -fx-background-color: #151819; }
 .dialog-pane .content.label, .dialog-pane .header-panel .label { -fx-text-fill: #e9eeee; }
 .dialog-pane .button { -fx-text-fill: #e9eeee; -fx-background-color: #273331; }
+.chart { -fx-background-color: transparent; -fx-padding: 10 8 4 0; }
+.chart-title { -fx-text-fill: #e9eeee; -fx-font-size: 15px; -fx-font-weight: bold; }
+.axis { -fx-tick-label-fill: #a5aeae; }
+.axis-label { -fx-text-fill: #b8c3c1; }
+.axis .axis-line, .axis .tick-mark { -fx-stroke: #35413f; }
+.chart-plot-background { -fx-background-color: #111516; }
+.chart-vertical-grid-lines, .chart-horizontal-grid-lines { -fx-stroke: #252c2d; }
+.default-color0.chart-bar { -fx-bar-fill: #709b93; }

@@ -28,6 +28,11 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.chart.BarChart;
+import javafx.scene.chart.CategoryAxis;
+import javafx.scene.chart.NumberAxis;
+import javafx.scene.chart.XYChart;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.Tab;
@@ -69,6 +74,9 @@ public final class VaultDupeFxApplication extends Application {
     private final ImageView keeperPreview = preview();
     private final ProgressBar progressBar = new ProgressBar(0);
     private final StorageTreemapView storageTreemap = new StorageTreemapView();
+    private final CategoryAxis typeAxis = new CategoryAxis();
+    private final NumberAxis bytesAxis = new NumberAxis();
+    private final BarChart<String, Number> typeChart = new BarChart<>(typeAxis, bytesAxis);
     private final Button scanButton = new Button("Start scan");
     private final Button demoButton = new Button("Scan demo");
     private final Button cancelButton = new Button("Cancel");
@@ -96,12 +104,16 @@ public final class VaultDupeFxApplication extends Application {
         BorderPane root = new BorderPane();
         root.getStyleClass().add("app-root");
         root.setTop(buildHeader(stage));
-        root.setCenter(buildMainContent());
+        ScrollPane page = new ScrollPane(buildMainContent());
+        page.setFitToWidth(true);
+        page.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        page.getStyleClass().add("page-scroll");
+        root.setCenter(page);
         Scene scene = new Scene(root, 1180, 800);
         var css = getClass().getResource("/com/vaultdupe/ui/vaultdupe.css");
         if (css != null) scene.getStylesheets().add(css.toExternalForm());
         stage.setTitle("VaultDupe — Storage Analyzer");
-        stage.setMinWidth(980);
+        stage.setMinWidth(760);
         stage.setMinHeight(680);
         stage.setScene(scene);
         stage.show();
@@ -177,12 +189,11 @@ public final class VaultDupeFxApplication extends Application {
         VBox results = new VBox(12, resultsHeading, clusterTable);
         VBox.setVgrow(clusterTable, Priority.ALWAYS);
         VBox details = buildDetailsPanel();
-        HBox workArea = new HBox(16, results, details);
-        HBox.setHgrow(results, Priority.SOMETIMES);
-        HBox.setHgrow(details, Priority.ALWAYS);
+        VBox workArea = new VBox(16, results, details);
+        VBox.setVgrow(results, Priority.ALWAYS);
         Tab duplicatesTab = new Tab("Duplicate review", workArea);
         duplicatesTab.setClosable(false);
-        Tab storageTab = new Tab("Storage map", storageTreemap);
+        Tab storageTab = new Tab("Storage map", buildStorageView());
         storageTab.setClosable(false);
         TabPane views = new TabPane(duplicatesTab, storageTab);
         VBox.setVgrow(views, Priority.ALWAYS);
@@ -229,9 +240,39 @@ public final class VaultDupeFxApplication extends Application {
                 previews, actionHeading, actionButtons, actionHelp);
         panel.getStyleClass().add("details-panel");
         panel.setPadding(new Insets(16));
-        panel.setMinWidth(480);
+        panel.setMaxWidth(Double.MAX_VALUE);
         VBox.setVgrow(fileTable, Priority.ALWAYS);
         return panel;
+    }
+
+    private VBox buildStorageView() {
+        Label chartTitle = new Label("Storage by file type");
+        chartTitle.getStyleClass().add("section-title");
+        Label chartHelp = new Label("Long bars show which file types use the most space. The chart scales with the window.");
+        chartHelp.getStyleClass().add("muted");
+        typeAxis.setLabel("File type");
+        bytesAxis.setLabel("Space used (MB)");
+        typeChart.setTitle("Folder contents");
+        typeChart.setLegendVisible(false);
+        typeChart.setAnimated(true);
+        typeChart.setCategoryGap(22);
+        typeChart.setBarGap(5);
+        typeChart.setMinHeight(260);
+        typeChart.setPrefHeight(340);
+        VBox chartPanel = new VBox(10, chartTitle, chartHelp, typeChart);
+        chartPanel.getStyleClass().add("details-panel");
+        chartPanel.setPadding(new Insets(18));
+        VBox.setVgrow(typeChart, Priority.ALWAYS);
+        Label mapTitle = new Label("Folder map");
+        mapTitle.getStyleClass().add("section-title");
+        VBox mapPanel = new VBox(10, mapTitle, storageTreemap);
+        mapPanel.getStyleClass().add("details-panel");
+        mapPanel.setPadding(new Insets(18));
+        VBox.setVgrow(storageTreemap, Priority.ALWAYS);
+        VBox view = new VBox(16, chartPanel, mapPanel);
+        view.setPadding(new Insets(18));
+        view.setFillWidth(true);
+        return view;
     }
 
     private VBox metricCard(String caption, Label value) {
@@ -356,10 +397,21 @@ public final class VaultDupeFxApplication extends Application {
         spaceMetric.setText(formatBytes(result.estimatedWastedBytes()));
         for (DuplicateCluster cluster : result.clusters()) clusterRows.add(new ClusterRow(cluster));
         storageTreemap.showFiles(result.root(), result.scannedFiles());
+        updateTypeChart(result.scannedFiles());
         if (!clusterRows.isEmpty()) clusterTable.getSelectionModel().select(0);
         statusLabel.setText(result.state() + (result.filesSkipped() == 0 ? "" : " · " + result.filesSkipped() + " skipped"));
         if (result.state() == ScanState.FAILED) showError("Scan failed", String.join("\n", result.warnings()));
         else if (!result.warnings().isEmpty()) showInformation("Scan completed with warnings", String.join("\n", result.warnings()));
+    }
+
+    private void updateTypeChart(List<FileRecord> files) {
+        java.util.Map<com.vaultdupe.core.model.FileCategory, Long> totals = new java.util.EnumMap<>(com.vaultdupe.core.model.FileCategory.class);
+        for (FileRecord file : files) totals.merge(file.category(), file.sizeBytes(), Math::addExact);
+        XYChart.Series<String, Number> series = new XYChart.Series<>();
+        totals.entrySet().stream().sorted(java.util.Map.Entry.<com.vaultdupe.core.model.FileCategory, Long>comparingByValue().reversed())
+                .forEach(entry -> series.getData().add(new XYChart.Data<>(entry.getKey().name(), entry.getValue() / (1024.0 * 1024.0))));
+        typeChart.getData().setAll(List.of(series));
+        bytesAxis.setForceZeroInRange(true);
     }
 
     private void showCluster(ClusterRow row) {
