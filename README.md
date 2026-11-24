@@ -1,0 +1,52 @@
+# VaultDupe
+
+VaultDupe is a Java 17 storage analyzer and duplicate finder. The backend scans a selected folder, reports exact and visually similar image groups, caches scan hashes in SQLite, and keeps scan history. Scanning is read-only: it does not modify or remove files.
+
+## Build and run
+
+From the repository root in PowerShell, launch the desktop application with:
+
+```powershell
+mvn javafx:run
+```
+
+Choose a folder in the app and click **Start scan**. The desktop screen includes duplicate groups, image previews, a size-proportional storage map, progress and cancellation, scan history, and explicit recycle-bin/hard-link actions. To run the command-line scanner instead:
+
+```powershell
+mvn exec:java "-Dexec.args=C:\Users\your-name\Downloads"
+```
+
+Replace the example folder with an existing directory. View the last 20 scans from the command line with:
+
+```powershell
+mvn exec:java "-Dexec.args=--history"
+```
+
+The local database is `data/vaultdupe.db`; Maven's project cache is in the ignored `.tools/m2repo` directory. No scan fixture or test data is created by the application.
+
+## Scan pipeline
+
+1. Traverse regular files without following symbolic links. Unreadable paths are skipped and reported as warnings.
+2. Group files by size, then compare a SHA-256 digest of the first 4 KiB to reduce full-file reads.
+3. Stream SHA-256 only for remaining candidates. Reuse a cached digest only when path, size, and last-modified time still match.
+4. For supported images, decode a small sampled image, compute a 64-bit difference hash, and use Hamming distance (default maximum 5) to suggest visually similar images. This is approximate matching; review its results before taking action.
+5. Persist the scan outcome, counts, elapsed timestamps, and warnings in the scan history tables.
+
+The async `StorageEngineService` exposes progress callbacks, cancellation, scan options, recent history, and explicit reclaim operations to the JavaFX UI.
+
+## Recovery actions
+
+Recovery is a separate, explicit API action and never runs automatically after a scan:
+
+- **Trash** asks the operating system to move the selected file to its trash/recycle bin. It fails if desktop trash support is unavailable; it never falls back to permanent deletion.
+- **Hard link** is restricted to byte-identical files. It verifies both SHA-256 digests, creates and verifies a temporary link beside the duplicate, then replaces the duplicate path. It may fail across file systems, when files are locked, or where the OS disallows hard links.
+- Every requested recovery action is recorded as pending before touching the file, then recorded as successful or failed in `deletion_audit_log`.
+
+Perceptual matches are review suggestions; the hard-link strategy independently verifies exact bytes before acting.
+
+## Database
+
+SQLite tables: `scan_sessions`, `duplicate_groups`, `duplicate_items`, `hash_cache`, `image_hash_cache`, and `deletion_audit_log`. The database and WAL files are local and ignored by Git.
+## Demo folder
+
+The `demo-files` folder includes independent examples for exact byte copies, re-encoded images, resized images, a subtle visual edit, and unrelated files. Start the desktop app from this repository and click **Scan demo**; the demo folder is selected automatically. Use **Choose folder** to browse elsewhere.

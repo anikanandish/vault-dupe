@@ -1,0 +1,580 @@
+package com.vaultdupe.ui;
+
+import com.vaultdupe.core.engine.ScanProgress;
+import com.vaultdupe.core.engine.ScanResult;
+import com.vaultdupe.core.engine.StorageEngineService;
+import com.vaultdupe.core.model.DuplicateCluster;
+import com.vaultdupe.core.model.FileRecord;
+import com.vaultdupe.core.model.MatchType;
+import com.vaultdupe.core.model.ReclaimAction;
+import com.vaultdupe.core.model.ScanState;
+import com.vaultdupe.core.strategy.ReclaimResult;
+import com.vaultdupe.db.DatabaseManager;
+import com.vaultdupe.db.ScanSessionSummary;
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.beans.property.SimpleIntegerProperty;
+import javafx.beans.property.SimpleLongProperty;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.concurrent.Task;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
+import javafx.stage.Stage;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+
+/** JavaFX dashboard connected to the scan, history, and audited recovery services. */
+public final class VaultDupeFxApplication extends Application {
+    private final ObservableList<ClusterRow> clusterRows = FXCollections.observableArrayList();
+    private final TableView<ClusterRow> clusterTable = new TableView<>();
+    private final TableView<FileEntry> fileTable = new TableView<>();
+    private final ComboBox<FileEntry> keeperPicker = new ComboBox<>();
+    private final Label folderLabel = new Label("Choose a folder to begin");
+    private final Label statusLabel = new Label("Ready");
+    private final Label filesMetric = new Label("—");
+    private final Label groupsMetric = new Label("—");
+    private final Label spaceMetric = new Label("—");
+    private final Label selectedDetails = new Label("Select a duplicate group and file to inspect it.");
+    private final Label keeperDetails = new Label("Choose which copy to keep.");
+    private final ImageView selectedPreview = preview();
+    private final ImageView keeperPreview = preview();
+    private final ProgressBar progressBar = new ProgressBar(0);
+    private final StorageTreemapView storageTreemap = new StorageTreemapView();
+    private final Button scanButton = new Button("Start scan");
+    private final Button demoButton = new Button("Scan demo");
+    private final Button cancelButton = new Button("Cancel");
+    private final Button trashButton = new Button("Move selected to Recycle Bin");
+    private final Button hardLinkButton = new Button("Replace with hard link");
+
+    private DatabaseManager database;
+    private StorageEngineService engine;
+    private ExecutorService actions;
+    private Path selectedRoot;
+    private long activeSessionId = -1;
+    private boolean scanRunning;
+    private boolean actionRunning;
+    private final AtomicLong lastProgressUpdate = new AtomicLong();
+
+    @Override public void start(Stage stage) throws Exception {
+        database = new DatabaseManager(Path.of("data", "vaultdupe.db"));
+        engine = new StorageEngineService(database);
+        actions = Executors.newSingleThreadExecutor(task -> {
+            Thread thread = new Thread(task, "vaultdupe-recovery");
+            thread.setDaemon(true);
+            return thread;
+        });
+        configureTables();
+        BorderPane root = new BorderPane();
+        root.getStyleClass().add("app-root");
+        root.setTop(buildHeader(stage));
+        root.setCenter(buildMainContent());
+        Scene scene = new Scene(root, 1180, 800);
+        var css = getClass().getResource("/com/vaultdupe/ui/vaultdupe.css");
+        if (css != null) scene.getStylesheets().add(css.toExternalForm());
+        stage.setTitle("VaultDupe — Storage Analyzer");
+        stage.setMinWidth(980);
+        stage.setMinHeight(680);
+        stage.setScene(scene);
+        stage.show();
+        Path demoRoot = Path.of("demo-files").toAbsolutePath().normalize();
+        if (demoRoot.toFile().isDirectory()) {
+            selectedRoot = demoRoot;
+            folderLabel.setText(demoRoot.toString());
+            statusLabel.setText("Demo folder ready — click Scan demo");
+        }
+        updateActionButtons();
+    }
+
+    private HBox buildHeader(Stage stage) {
+        Label mark = new Label("V");
+        mark.getStyleClass().add("brand-mark");
+        Label title = new Label("VaultDupe");
+        title.getStyleClass().add("brand-title");
+        Label subtitle = new Label("Storage analyzer");
+        subtitle.getStyleClass().add("muted");
+        VBox identity = new VBox(1, title, subtitle);
+        HBox brand = new HBox(12, mark, identity);
+        brand.setAlignment(Pos.CENTER_LEFT);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        Button history = new Button("Scan history");
+        history.getStyleClass().add("secondary-button");
+        history.setOnAction(event -> showHistory(stage));
+        HBox header = new HBox(16, brand, spacer, history);
+        header.setPadding(new Insets(20, 28, 18, 28));
+        header.setAlignment(Pos.CENTER_LEFT);
+        header.getStyleClass().add("top-header");
+        return header;
+    }
+
+    private VBox buildMainContent() {
+        Label pageTitle = new Label("Find duplicate files");
+        pageTitle.getStyleClass().add("page-title");
+        Label description = new Label("Compare files safely, review the matches, then choose an action.");
+        description.getStyleClass().add("muted");
+        HBox metrics = new HBox(14,
+                metricCard("FILES SCANNED", filesMetric),
+                metricCard("DUPLICATE GROUPS", groupsMetric),
+                metricCard("ESTIMATED RECOVERABLE", spaceMetric));
+        metrics.getChildren().forEach(node -> HBox.setHgrow(node, Priority.ALWAYS));
+
+        Button browse = new Button("Choose folder");
+        browse.getStyleClass().add("secondary-button");
+        browse.setOnAction(event -> chooseFolder());
+        demoButton.getStyleClass().add("secondary-button");
+        demoButton.setOnAction(event -> scanDemo());
+        folderLabel.getStyleClass().add("path-label");
+        HBox folderBar = new HBox(12, browse, demoButton, folderLabel);
+        folderBar.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(folderLabel, Priority.ALWAYS);
+        scanButton.getStyleClass().add("primary-button");
+        cancelButton.getStyleClass().add("secondary-button");
+        cancelButton.setDisable(true);
+        scanButton.setOnAction(event -> startScan());
+        cancelButton.setOnAction(event -> {
+            engine.cancelScan();
+            statusLabel.setText("Cancelling scan after the current file...");
+            cancelButton.setDisable(true);
+        });
+        progressBar.setMaxWidth(Double.MAX_VALUE);
+        progressBar.setPrefWidth(340);
+        HBox scanControls = new HBox(12, scanButton, cancelButton, progressBar, statusLabel);
+        scanControls.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(progressBar, Priority.ALWAYS);
+        statusLabel.getStyleClass().add("muted");
+
+        Label resultsHeading = new Label("Duplicate groups");
+        resultsHeading.getStyleClass().add("section-title");
+        VBox results = new VBox(12, resultsHeading, clusterTable);
+        VBox.setVgrow(clusterTable, Priority.ALWAYS);
+        VBox details = buildDetailsPanel();
+        HBox workArea = new HBox(16, results, details);
+        HBox.setHgrow(results, Priority.SOMETIMES);
+        HBox.setHgrow(details, Priority.ALWAYS);
+        Tab duplicatesTab = new Tab("Duplicate review", workArea);
+        duplicatesTab.setClosable(false);
+        Tab storageTab = new Tab("Storage map", storageTreemap);
+        storageTab.setClosable(false);
+        TabPane views = new TabPane(duplicatesTab, storageTab);
+        VBox.setVgrow(views, Priority.ALWAYS);
+
+        Label safetyNote = new Label("Scans are read-only. Recovery actions happen only when you choose them.");
+        safetyNote.getStyleClass().add("safety-note");
+        VBox content = new VBox(16, pageTitle, description, metrics, folderBar, scanControls, views, safetyNote);
+        content.setPadding(new Insets(10, 28, 24, 28));
+        return content;
+    }
+
+    private VBox buildDetailsPanel() {
+        Label heading = new Label("Compare copies");
+        heading.getStyleClass().add("section-title");
+        Label keeperLabel = new Label("Keep this copy");
+        keeperLabel.getStyleClass().add("field-label");
+        keeperPicker.setMaxWidth(Double.MAX_VALUE);
+        keeperPicker.setPromptText("Select a keeper");
+        keeperPicker.setOnAction(event -> updateComparison());
+
+        Label selectedLabel = new Label("Selected file");
+        selectedLabel.getStyleClass().add("field-label");
+        HBox previews = new HBox(12,
+                imageCard("KEEP", keeperPreview, keeperDetails),
+                imageCard("SELECTED", selectedPreview, selectedDetails));
+        previews.getChildren().forEach(node -> HBox.setHgrow(node, Priority.ALWAYS));
+        fileTable.setPlaceholder(new Label("Select a group to see its files"));
+        fileTable.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, newValue) -> updateComparison());
+        Label actionHeading = new Label("Recovery action");
+        actionHeading.getStyleClass().add("field-label");
+        trashButton.getStyleClass().add("secondary-button");
+        hardLinkButton.getStyleClass().add("primary-button");
+        trashButton.setOnAction(event -> confirmReclaim(ReclaimAction.TRASH));
+        hardLinkButton.setOnAction(event -> confirmReclaim(ReclaimAction.HARDLINK));
+        trashButton.setMaxWidth(Double.MAX_VALUE);
+        hardLinkButton.setMaxWidth(Double.MAX_VALUE);
+        VBox actionButtons = new VBox(8, trashButton, hardLinkButton);
+        Label actionHelp = new Label("Hard links work only for exact copies on the same file system. Trash sends a file to the OS Recycle Bin.");
+        actionHelp.getStyleClass().add("muted-small");
+        actionHelp.setWrapText(true);
+        VBox panel = new VBox(10, heading, keeperLabel, keeperPicker, selectedLabel, fileTable,
+                previews, actionHeading, actionButtons, actionHelp);
+        panel.getStyleClass().add("details-panel");
+        panel.setPadding(new Insets(16));
+        panel.setMinWidth(480);
+        VBox.setVgrow(fileTable, Priority.ALWAYS);
+        return panel;
+    }
+
+    private VBox metricCard(String caption, Label value) {
+        Label title = new Label(caption);
+        title.getStyleClass().add("metric-caption");
+        value.getStyleClass().add("metric-value");
+        VBox card = new VBox(7, title, value);
+        card.getStyleClass().add("metric-card");
+        card.setPadding(new Insets(14, 16, 14, 16));
+        return card;
+    }
+
+    private VBox imageCard(String title, ImageView image, Label details) {
+        Label caption = new Label(title);
+        caption.getStyleClass().add("metric-caption");
+        details.getStyleClass().add("muted-small");
+        details.setWrapText(true);
+        VBox card = new VBox(7, caption, image, details);
+        card.getStyleClass().add("image-card");
+        card.setPadding(new Insets(10));
+        VBox.setVgrow(details, Priority.ALWAYS);
+        return card;
+    }
+
+    private void configureTables() {
+        // Keep each column strongly typed so selection data stays in the JavaFX model.
+        clusterTable.setItems(clusterRows);
+        clusterTable.setPlaceholder(new Label("Choose a folder and start a scan"));
+        TableColumn<ClusterRow, String> matchColumn = new TableColumn<>("Match");
+        matchColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().matchType()));
+        TableColumn<ClusterRow, String> similarityColumn = new TableColumn<>("Similarity");
+        similarityColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().similarity()));
+        TableColumn<ClusterRow, Number> countColumn = new TableColumn<>("Files");
+        countColumn.setCellValueFactory(value -> new SimpleIntegerProperty(value.getValue().files.size()));
+        TableColumn<ClusterRow, String> spaceColumn = new TableColumn<>("Potential space");
+        spaceColumn.setCellValueFactory(value -> new SimpleStringProperty(formatBytes(value.getValue().wastedBytes())));
+        clusterTable.getColumns().setAll(List.of(matchColumn, similarityColumn, countColumn, spaceColumn));
+        matchColumn.setPrefWidth(140);
+        similarityColumn.setPrefWidth(90);
+        countColumn.setPrefWidth(55);
+        spaceColumn.setPrefWidth(130);
+        clusterTable.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, newValue) -> showCluster(newValue));
+
+        TableColumn<FileEntry, String> fileColumn = new TableColumn<>("File path");
+        fileColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().record.path().toString()));
+        TableColumn<FileEntry, String> sizeColumn = new TableColumn<>("Size");
+        sizeColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().record.formattedSize()));
+        fileTable.getColumns().setAll(List.of(fileColumn, sizeColumn));
+        fileColumn.setPrefWidth(340);
+        sizeColumn.setPrefWidth(90);
+        fileTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+    }
+
+    private void chooseFolder() {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Choose a folder to scan");
+        if (selectedRoot != null && selectedRoot.toFile().isDirectory()) chooser.setInitialDirectory(selectedRoot.toFile());
+        var folder = chooser.showDialog(getPrimaryStage());
+        if (folder != null) {
+            selectedRoot = folder.toPath().toAbsolutePath().normalize();
+            folderLabel.setText(selectedRoot.toString());
+            statusLabel.setText("Folder selected");
+        }
+    }
+
+    private void scanDemo() {
+        Path demoRoot = Path.of("demo-files").toAbsolutePath().normalize();
+        if (!demoRoot.toFile().isDirectory()) {
+            showError("Demo folder not found", "Run the app from the VaultDupe project folder so it can find demo-files.");
+            return;
+        }
+        selectedRoot = demoRoot;
+        folderLabel.setText(demoRoot.toString());
+        startScan();
+    }
+
+    private Stage getPrimaryStage() { return (Stage) scanButton.getScene().getWindow(); }
+
+    private void startScan() {
+        if (selectedRoot == null) { chooseFolder(); if (selectedRoot == null) return; }
+        scanRunning = true;
+        clusterRows.clear();
+        fileTable.getItems().clear();
+        keeperPicker.getItems().clear();
+        filesMetric.setText("0");
+        groupsMetric.setText("0");
+        spaceMetric.setText("0 B");
+        progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
+        scanButton.setDisable(true);
+        cancelButton.setDisable(false);
+        statusLabel.setText("Starting scan...");
+        updateActionButtons();
+        var future = engine.startScan(selectedRoot, progress -> {
+            long now = System.currentTimeMillis();
+            if (progress.stage() == ScanProgress.Stage.COMPLETE || now - lastProgressUpdate.get() > 250) {
+                lastProgressUpdate.set(now);
+                Platform.runLater(() -> {
+                    String path = progress.currentPath() == null ? "" : " — " + progress.currentPath().getFileName();
+                    statusLabel.setText(progress.stage() + " " + progress.completed() + path);
+                });
+            }
+        });
+        future.whenComplete((result, error) -> Platform.runLater(() -> {
+            scanRunning = false;
+            scanButton.setDisable(false);
+            cancelButton.setDisable(true);
+            progressBar.setProgress(1);
+            if (error != null) {
+                statusLabel.setText("Scan failed");
+                showError("Scan failed", rootMessage(error));
+            } else {
+                showScanResult(result);
+            }
+            updateActionButtons();
+        }));
+    }
+
+    private void showScanResult(ScanResult result) {
+        activeSessionId = result.sessionId();
+        filesMetric.setText(Long.toString(result.filesScanned()));
+        groupsMetric.setText(Integer.toString(result.clusters().size()));
+        spaceMetric.setText(formatBytes(result.estimatedWastedBytes()));
+        for (DuplicateCluster cluster : result.clusters()) clusterRows.add(new ClusterRow(cluster));
+        storageTreemap.showFiles(result.root(), result.scannedFiles());
+        if (!clusterRows.isEmpty()) clusterTable.getSelectionModel().select(0);
+        statusLabel.setText(result.state() + (result.filesSkipped() == 0 ? "" : " · " + result.filesSkipped() + " skipped"));
+        if (result.state() == ScanState.FAILED) showError("Scan failed", String.join("\n", result.warnings()));
+        else if (!result.warnings().isEmpty()) showInformation("Scan completed with warnings", String.join("\n", result.warnings()));
+    }
+
+    private void showCluster(ClusterRow row) {
+        if (row == null) {
+            fileTable.getItems().clear();
+            keeperPicker.getItems().clear();
+            selectedDetails.setText("Select a duplicate group and file to inspect it.");
+            keeperDetails.setText("Choose which copy to keep.");
+            updateActionButtons();
+            return;
+        }
+        fileTable.setItems(row.files);
+        keeperPicker.setItems(row.files);
+        if (!row.files.isEmpty()) keeperPicker.getSelectionModel().select(0);
+        fileTable.getSelectionModel().select(row.files.size() > 1 ? 1 : 0);
+        updateComparison();
+    }
+
+    private void updateComparison() {
+        showFile(keeperPicker.getValue(), keeperDetails, keeperPreview);
+        showFile(fileTable.getSelectionModel().getSelectedItem(), selectedDetails, selectedPreview);
+        updateActionButtons();
+    }
+
+    private void showFile(FileEntry entry, Label details, ImageView imageView) {
+        if (entry == null) {
+            details.setText("No file selected");
+            imageView.setImage(null);
+            return;
+        }
+        FileRecord file = entry.record;
+        details.setText(file.path() + "\n" + file.formattedSize());
+        imageView.setImage(null);
+        if (file.category() == com.vaultdupe.core.model.FileCategory.IMAGE) {
+            Image image = new Image(file.path().toUri().toString(), 240, 130, true, true, true);
+            if (!image.isError()) imageView.setImage(image);
+        }
+    }
+
+    private void updateActionButtons() {
+        ClusterRow cluster = clusterTable.getSelectionModel().getSelectedItem();
+        FileEntry target = fileTable.getSelectionModel().getSelectedItem();
+        FileEntry keeper = keeperPicker.getValue();
+        boolean eligibleTarget = cluster != null && target != null && keeper != null && target != keeper
+                && cluster.files.size() > 1 && activeSessionId > 0 && !scanRunning && !actionRunning;
+        trashButton.setDisable(!eligibleTarget);
+        hardLinkButton.setDisable(!eligibleTarget || cluster.cluster.matchType() != MatchType.EXACT_BINARY);
+        scanButton.setDisable(scanRunning || actionRunning);
+        demoButton.setDisable(scanRunning || actionRunning);
+    }
+
+    private void confirmReclaim(ReclaimAction action) {
+        ClusterRow cluster = clusterTable.getSelectionModel().getSelectedItem();
+        FileEntry target = fileTable.getSelectionModel().getSelectedItem();
+        FileEntry keeper = keeperPicker.getValue();
+        if (cluster == null || target == null || keeper == null) return;
+        String explanation = action == ReclaimAction.TRASH
+                ? "Move this selected file to the system Recycle Bin? You can restore it from there."
+                : "Replace this exact duplicate with a hard link to the selected keeper? Its path remains, but the independent data copy is replaced.";
+        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION, explanation, ButtonType.CANCEL, ButtonType.OK);
+        confirmation.setTitle("Confirm recovery action");
+        confirmation.setHeaderText(action == ReclaimAction.TRASH ? "Move duplicate to Recycle Bin" : "Create hard link");
+        confirmation.initOwner(getPrimaryStage());
+        if (confirmation.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
+
+        actionRunning = true;
+        updateActionButtons();
+        statusLabel.setText("Applying " + action.name().toLowerCase(Locale.ROOT) + " action...");
+        long sessionId = activeSessionId;
+        CompletableFuture.supplyAsync(() -> {
+            try { return engine.reclaim(sessionId, target.record, keeper.record, action); }
+            catch (IOException ex) { throw new java.util.concurrent.CompletionException(ex); }
+        }, actions).whenComplete((result, error) -> Platform.runLater(() -> {
+            actionRunning = false;
+            if (error != null) {
+                statusLabel.setText("Recovery outcome not confirmed; verify the file before retrying");
+                showError("Recovery action failed", rootMessage(error));
+            } else {
+                statusLabel.setText(action == ReclaimAction.TRASH
+                        ? "Moved to Recycle Bin · " + formatBytes(result.reclaimedBytes())
+                        : "Hard link created · " + formatBytes(result.reclaimedBytes()) + " estimated");
+                if (action == ReclaimAction.TRASH) removeTrashedFile(cluster, target);
+                else fileTable.refresh();
+            }
+            updateActionButtons();
+        }));
+    }
+
+    private void removeTrashedFile(ClusterRow cluster, FileEntry entry) {
+        cluster.files.remove(entry);
+        if (cluster.files.size() < 2) clusterRows.remove(cluster);
+        else clusterTable.refresh();
+        if (!clusterRows.isEmpty() && clusterTable.getSelectionModel().getSelectedItem() == null)
+            clusterTable.getSelectionModel().select(0);
+        if (clusterRows.isEmpty()) {
+            fileTable.getItems().clear();
+            keeperPicker.getItems().clear();
+        }
+        groupsMetric.setText(Integer.toString(clusterRows.size()));
+        long currentWasted = clusterRows.stream().mapToLong(ClusterRow::wastedBytes).sum();
+        spaceMetric.setText(formatBytes(currentWasted));
+    }
+
+    private void showHistory(Stage owner) {
+        try {
+            List<ScanSessionSummary> history = engine.recentScans(100);
+            TableView<ScanSessionSummary> table = new TableView<>(FXCollections.observableArrayList(history));
+            TableColumn<ScanSessionSummary, Number> id = historyNumberColumn("ID", item -> item.sessionId(), 55);
+            TableColumn<ScanSessionSummary, String> state = historyStringColumn("State", ScanSessionSummary::state, 90);
+            TableColumn<ScanSessionSummary, Number> files = historyNumberColumn("Files", ScanSessionSummary::filesScanned, 75);
+            TableColumn<ScanSessionSummary, Number> groups = historyNumberColumn("Groups", ScanSessionSummary::duplicateGroups, 75);
+            TableColumn<ScanSessionSummary, Number> potentialSpace = historyNumberColumn("Potential space", ScanSessionSummary::estimatedWastedBytes, 140);
+            potentialSpace.setCellFactory(column -> new javafx.scene.control.TableCell<>() {
+                @Override protected void updateItem(Number item, boolean empty) {
+                    super.updateItem(item, empty);
+                    setText(empty || item == null ? null : formatBytes(item.longValue()));
+                }
+            });
+            TableColumn<ScanSessionSummary, String> folder = historyStringColumn("Folder", ScanSessionSummary::rootPath, 420);
+            TableColumn<ScanSessionSummary, String> started = historyStringColumn("Started", ScanSessionSummary::startedAt, 190);
+            table.getColumns().setAll(List.of(id, state, files, groups, potentialSpace, folder, started));
+            table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+            javafx.scene.control.Dialog<Void> dialog = new javafx.scene.control.Dialog<>();
+            dialog.initOwner(owner);
+            dialog.setTitle("Scan history");
+            dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+            table.setPrefSize(960, 520);
+            dialog.getDialogPane().setContent(table);
+            dialog.showAndWait();
+        } catch (IOException ex) { showError("Could not load scan history", ex.getMessage()); }
+    }
+
+    private static TableColumn<ScanSessionSummary, String> historyStringColumn(
+            String title, java.util.function.Function<ScanSessionSummary, String> value, double width) {
+        TableColumn<ScanSessionSummary, String> column = new TableColumn<>(title);
+        column.setCellValueFactory(row -> new SimpleStringProperty(value.apply(row.getValue())));
+        column.setPrefWidth(width);
+        return column;
+    }
+
+    private static TableColumn<ScanSessionSummary, Number> historyNumberColumn(
+            String title, java.util.function.ToLongFunction<ScanSessionSummary> value, double width) {
+        TableColumn<ScanSessionSummary, Number> column = new TableColumn<>(title);
+        column.setCellValueFactory(row -> new SimpleLongProperty(value.applyAsLong(row.getValue())));
+        column.setPrefWidth(width);
+        return column;
+    }
+
+    private void showError(String title, String message) {
+        Alert alert = new Alert(Alert.AlertType.ERROR, message == null ? "Unknown error" : message, ButtonType.OK);
+        alert.initOwner(getPrimaryStage());
+        alert.setTitle(title);
+        alert.setHeaderText(title);
+        alert.showAndWait();
+    }
+
+    private void showInformation(String title, String message) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, message, ButtonType.OK);
+        alert.initOwner(getPrimaryStage());
+        alert.setTitle(title);
+        alert.setHeaderText(title);
+        alert.showAndWait();
+    }
+
+    private static String rootMessage(Throwable error) {
+        Throwable current = error;
+        while (current.getCause() != null) current = current.getCause();
+        return current.getMessage() == null ? current.toString() : current.getMessage();
+    }
+
+    private static ImageView preview() {
+        ImageView view = new ImageView();
+        view.setFitWidth(240);
+        view.setFitHeight(130);
+        view.setPreserveRatio(true);
+        return view;
+    }
+
+    private static String formatBytes(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        String[] units = {"KB", "MB", "GB", "TB"};
+        double value = bytes;
+        int unit = -1;
+        do { value /= 1024.0; unit++; } while (value >= 1024 && unit < units.length - 1);
+        return String.format(Locale.ROOT, "%.1f %s", value, units[unit]);
+    }
+
+    @Override public void stop() throws Exception {
+        if (engine != null) engine.close();
+        if (actions != null) actions.shutdown();
+        if (database != null) database.close();
+        super.stop();
+    }
+
+    private static final class ClusterRow {
+        final DuplicateCluster cluster;
+        final ObservableList<FileEntry> files;
+        ClusterRow(DuplicateCluster cluster) {
+            this.cluster = cluster;
+            this.files = FXCollections.observableArrayList(cluster.files().stream().map(FileEntry::new).toList());
+        }
+        String matchType() { return cluster.matchType() == MatchType.EXACT_BINARY ? "Exact match" : "Visual match"; }
+        String similarity() { return String.format(Locale.ROOT, "%.1f%%", cluster.similarityScore()); }
+        long wastedBytes() {
+            if (files.size() < 2) return 0;
+            if (cluster.matchType() == MatchType.EXACT_BINARY)
+                return files.get(0).record.sizeBytes() * (files.size() - 1L);
+            long total = files.stream().mapToLong(file -> file.record.sizeBytes()).sum();
+            long keeper = files.stream().mapToLong(file -> file.record.sizeBytes()).max().orElse(0);
+            return total - keeper;
+        }
+    }
+
+    private static final class FileEntry {
+        final FileRecord record;
+        FileEntry(FileRecord record) { this.record = record; }
+        @Override public String toString() {
+            return record.path().getFileName() + " — " + record.formattedSize();
+        }
+    }
+}
