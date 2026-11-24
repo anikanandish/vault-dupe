@@ -218,7 +218,7 @@ public final class VaultDupeFxApplication extends Application {
         VBox.setVgrow(results, Priority.ALWAYS);
         Tab duplicatesTab = new Tab("Duplicate review", workArea);
         duplicatesTab.setClosable(false);
-        Tab storageTab = new Tab("Storage map", buildStorageView());
+        Tab storageTab = new Tab("Storage map", storageTreemap);
         storageTab.setClosable(false);
         Tab filesTab = new Tab("All files", buildAllFilesView());
         filesTab.setClosable(false);
@@ -227,8 +227,13 @@ public final class VaultDupeFxApplication extends Application {
 
         Label safetyNote = new Label("Scans are read-only. Recovery actions happen only when you choose them.");
         safetyNote.getStyleClass().add("safety-note");
+        VBox chartPanel = buildTypeChartPanel();
+        VBox donutPanel = buildDonutPanel();
+        HBox visualizations = new HBox(16, chartPanel, donutPanel);
+        HBox.setHgrow(chartPanel, Priority.ALWAYS);
+        donutPanel.setPrefWidth(270);
         VBox content = new VBox(16, pageTitle, description, metrics, folderBar, scanControls,
-                buildTypeChartPanel(), views, safetyNote);
+                visualizations, views, safetyNote);
         content.setPadding(new Insets(10, 28, 24, 28));
         return content;
     }
@@ -343,7 +348,7 @@ public final class VaultDupeFxApplication extends Application {
         return chartPanel;
     }
 
-    private VBox buildStorageView() {
+    private VBox buildDonutPanel() {
         driveUsageChart.setLabelsVisible(false);
         driveUsageChart.setLegendVisible(false);
         driveUsageChart.setStartAngle(90);
@@ -362,16 +367,7 @@ public final class VaultDupeFxApplication extends Application {
         driveCard.getStyleClass().add("details-panel");
         driveCard.setAlignment(Pos.CENTER);
         driveCard.setPadding(new Insets(16));
-        Label mapTitle = new Label("Folder storage map");
-        mapTitle.getStyleClass().add("section-title");
-        VBox map = new VBox(10, mapTitle, storageTreemap);
-        map.getStyleClass().add("details-panel");
-        map.setPadding(new Insets(16));
-        VBox.setVgrow(storageTreemap, Priority.ALWAYS);
-        VBox page = new VBox(16, driveCard, map);
-        page.setPadding(new Insets(18));
-        page.setFillWidth(true);
-        return page;
+        return driveCard;
     }
 
     private void updateDriveUsage(Path folder) {
