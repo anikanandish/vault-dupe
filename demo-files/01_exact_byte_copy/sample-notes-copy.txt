@@ -1,2 +1,0 @@
-VaultDupe demo: this exact copy should be found by its byte-for-byte content.
-It is safe to inspect; the scanner does not alter demo files.

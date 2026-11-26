@@ -69,6 +69,7 @@ public final class VaultDupeFxApplication extends Application {
     private final PieChart driveUsageChart = new PieChart();
     private final Label drivePercent = new Label("—%");
     private final Label driveCaption = new Label("Select a folder");
+    private final Label driveScope = new Label("Whole-disk capacity, separate from duplicate space");
     private ScrollPane pageScroll;
     private final ComboBox<FileEntry> keeperPicker = new ComboBox<>();
     private final Label folderLabel = new Label("Choose a folder to begin");
@@ -361,9 +362,13 @@ public final class VaultDupeFxApplication extends Application {
         VBox center = new VBox(1, drivePercent, driveCaption);
         center.setAlignment(Pos.CENTER);
         StackPane donut = new StackPane(driveUsageChart, hole, center);
-        Label driveTitle = new Label("Drive usage");
+        driveScope.getStyleClass().add("muted-small");
+        driveScope.setWrapText(true);
+        driveScope.setMaxWidth(250);
+        driveScope.setAlignment(Pos.CENTER);
+        Label driveTitle = new Label("Whole-drive usage");
         driveTitle.getStyleClass().add("section-title");
-        VBox driveCard = new VBox(10, driveTitle, donut);
+        VBox driveCard = new VBox(8, driveTitle, donut, driveScope);
         driveCard.getStyleClass().add("details-panel");
         driveCard.setAlignment(Pos.CENTER);
         driveCard.setPadding(new Insets(16));
@@ -382,9 +387,14 @@ public final class VaultDupeFxApplication extends Application {
                     new PieChart.Data("Used", used), new PieChart.Data("Free", free)));
             drivePercent.setText(String.format(Locale.ROOT, "%.0f%%", used * 100.0 / total));
             driveCaption.setText("used");
+            String drive = folder.toAbsolutePath().getRoot() == null
+                    ? store.name() : folder.toAbsolutePath().getRoot().toString().replace("\\", "");
+            driveScope.setText(String.format(Locale.ROOT, "Entire %s drive · %s free of %s\nNot the space recoverable from duplicates",
+                    drive, formatBytes(free), formatBytes(total)));
         } catch (IOException ignored) {
             drivePercent.setText("—%");
             driveCaption.setText("drive unavailable");
+            driveScope.setText("Whole-disk capacity is unavailable for this folder");
         }
     }
 
