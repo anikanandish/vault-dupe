@@ -38,6 +38,7 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
@@ -330,10 +331,11 @@ public final class VaultDupeFxApplication extends Application {
     private VBox buildTypeChartPanel() {
         Label chartTitle = new Label("Storage by file type");
         chartTitle.getStyleClass().add("section-title");
-        Label chartHelp = new Label("Long bars show which file types use the most space. The chart scales with the window.");
+        Label chartHelp = new Label("Bars compare file types in this scan. Units switch between bytes, KB, MB, and GB to keep small and large folders readable.");
         chartHelp.getStyleClass().add("muted");
+        chartHelp.setWrapText(true);
         typeAxis.setLabel("File type");
-        bytesAxis.setLabel("Space used (MB)");
+        bytesAxis.setLabel("Space used (auto-scaled)");
         typeChart.setTitle("Folder contents");
         typeChart.setLegendVisible(false);
         typeChart.setAnimated(true);
@@ -354,6 +356,7 @@ public final class VaultDupeFxApplication extends Application {
         driveUsageChart.setLegendVisible(false);
         driveUsageChart.setStartAngle(90);
         driveUsageChart.setClockwise(true);
+        Tooltip.install(driveUsageChart, new Tooltip("Used and free space on the entire drive containing the selected folder. This is separate from the scan size and possible duplicate space."));
         driveUsageChart.setPrefSize(250, 240);
         driveUsageChart.setMinSize(220, 220);
         Circle hole = new Circle(62, javafx.scene.paint.Color.web("#151819"));
@@ -403,6 +406,18 @@ public final class VaultDupeFxApplication extends Application {
         title.getStyleClass().add("metric-caption");
         value.getStyleClass().add("metric-value");
         VBox card = new VBox(7, title, value);
+        String explanation = switch (caption) {
+            case "FILES SCANNED" -> "Number of files the latest scan examined in the selected folder.";
+            case "DUPLICATE GROUPS" -> "Sets of files the scanner matched. Exact matches are byte-identical; similar-image matches are suggestions to review.";
+            case "POSSIBLE SPACE (REVIEW FIRST)" -> "Estimated size of extra copies if you keep one file per group. Image matches can be false positives, so review them before acting.";
+            default -> null;
+        };
+        if (explanation != null) {
+            Tooltip tooltip = new Tooltip(explanation);
+            tooltip.setWrapText(true);
+            tooltip.setMaxWidth(340);
+            Tooltip.install(card, tooltip);
+        }
         card.getStyleClass().add("metric-card");
         card.setPadding(new Insets(14, 16, 14, 16));
         return card;
@@ -533,10 +548,27 @@ public final class VaultDupeFxApplication extends Application {
     private void updateTypeChart(List<FileRecord> files) {
         java.util.Map<com.vaultdupe.core.model.FileCategory, Long> totals = new java.util.EnumMap<>(com.vaultdupe.core.model.FileCategory.class);
         for (FileRecord file : files) totals.merge(file.category(), file.sizeBytes(), Math::addExact);
+        long largestCategory = totals.values().stream().mapToLong(Long::longValue).max().orElse(0L);
+        double divisor;
+        String unit;
+        if (largestCategory >= 1024L * 1024 * 1024) {
+            divisor = 1024.0 * 1024 * 1024;
+            unit = "GB";
+        } else if (largestCategory >= 1024L * 1024) {
+            divisor = 1024.0 * 1024;
+            unit = "MB";
+        } else if (largestCategory >= 1024L) {
+            divisor = 1024.0;
+            unit = "KB";
+        } else {
+            divisor = 1.0;
+            unit = "B";
+        }
         XYChart.Series<String, Number> series = new XYChart.Series<>();
         totals.entrySet().stream().sorted(java.util.Map.Entry.<com.vaultdupe.core.model.FileCategory, Long>comparingByValue().reversed())
-                .forEach(entry -> series.getData().add(new XYChart.Data<>(entry.getKey().name(), entry.getValue() / (1024.0 * 1024.0))));
+                .forEach(entry -> series.getData().add(new XYChart.Data<>(entry.getKey().name(), entry.getValue() / divisor)));
         typeChart.getData().setAll(List.of(series));
+        bytesAxis.setLabel("Space used (" + unit + ")");
         bytesAxis.setForceZeroInRange(true);
     }
 
