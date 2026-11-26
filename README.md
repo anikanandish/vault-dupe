@@ -51,6 +51,8 @@ SQLite tables: `scan_sessions`, `duplicate_groups`, `duplicate_items`, `hash_cac
 
 The `demo-files` folder includes independent examples for exact byte copies, re-encoded images, resized images, a subtle visual edit, and unrelated files. Start the desktop app from this repository and click **Scan demo**; the demo folder is selected automatically. Use **Choose folder** to browse elsewhere.
 
+For a ready-to-follow class presentation, see [the demo walkthrough](docs/DEMO_WALKTHROUGH.md).
+
 ## Understanding scan results
 
 - **Identical files**: SHA-256 confirms the file contents are byte-for-byte identical. If you choose, you can keep one and move another to the Recycle Bin. The scan itself never changes files.
