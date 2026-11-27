@@ -85,6 +85,8 @@ public final class VaultDupeFxApplication extends Application {
     private final Label matchExplanation = new Label("Choose a match group to see what VaultDupe found.");
     private final ImageView selectedPreview = preview();
     private final ImageView keeperPreview = preview();
+    private final Label selectedFileIcon = fileTypeIcon();
+    private final Label keeperFileIcon = fileTypeIcon();
     private final ProgressBar progressBar = new ProgressBar(0);
     private final StorageTreemapView storageTreemap = new StorageTreemapView();
     private final CategoryAxis typeAxis = new CategoryAxis();
@@ -306,7 +308,7 @@ public final class VaultDupeFxApplication extends Application {
         TableColumn<FileRecord, String> size = new TableColumn<>("Size");
         size.setCellValueFactory(row -> new SimpleStringProperty(row.getValue().formattedSize()));
         TableColumn<FileRecord, String> category = new TableColumn<>("Type");
-        category.setCellValueFactory(row -> new SimpleStringProperty(row.getValue().category().name()));
+        category.setCellValueFactory(row -> new SimpleStringProperty(fileTypeCode(row.getValue().path()) + " · " + row.getValue().category().name()));
         allFilesTable.getColumns().setAll(List.of(path, size, category));
         allFilesTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         allFilesTable.setPlaceholder(new Label("Scan a folder to list its files"));
@@ -330,8 +332,8 @@ public final class VaultDupeFxApplication extends Application {
         Label selectedLabel = new Label("2. Choose the file to act on");
         selectedLabel.getStyleClass().add("field-label");
         HBox previews = new HBox(12,
-                imageCard("KEEP THIS FILE", keeperPreview, keeperDetails),
-                imageCard("FILE TO ACT ON", selectedPreview, selectedDetails));
+                imageCard("KEEP THIS FILE", keeperPreview, keeperFileIcon, keeperDetails),
+                imageCard("FILE TO ACT ON", selectedPreview, selectedFileIcon, selectedDetails));
         previews.getChildren().forEach(node -> HBox.setHgrow(node, Priority.ALWAYS));
         fileTable.setPlaceholder(new Label("Choose a match group, then select a file here"));
         fileTable.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, newValue) -> updateComparison());
@@ -472,12 +474,14 @@ public final class VaultDupeFxApplication extends Application {
         return card;
     }
 
-    private VBox imageCard(String title, ImageView image, Label details) {
+    private VBox imageCard(String title, ImageView image, Label fileIcon, Label details) {
         Label caption = new Label(title);
         caption.getStyleClass().add("metric-caption");
         details.getStyleClass().add("muted-small");
         details.setWrapText(true);
-        VBox card = new VBox(7, caption, image, details);
+        StackPane preview = new StackPane(image, fileIcon);
+        preview.setMinHeight(130);
+        VBox card = new VBox(7, caption, preview, details);
         card.getStyleClass().add("image-card");
         card.setPadding(new Insets(10));
         VBox.setVgrow(details, Priority.ALWAYS);
@@ -505,9 +509,22 @@ public final class VaultDupeFxApplication extends Application {
 
         TableColumn<FileEntry, String> fileColumn = new TableColumn<>("File path");
         fileColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().record.path().toString()));
+        TableColumn<FileEntry, String> kindColumn = new TableColumn<>("Kind");
+        kindColumn.setCellValueFactory(value -> new SimpleStringProperty(fileTypeCode(value.getValue().record.path())));
+        kindColumn.setCellFactory(column -> new javafx.scene.control.TableCell<>() {
+            private final Label badge = new Label();
+            { badge.getStyleClass().add("file-type-badge"); }
+            @Override protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(null);
+                if (empty || item == null) setGraphic(null);
+                else { badge.setText(item); setGraphic(badge); }
+            }
+        });
+        kindColumn.setPrefWidth(72);
         TableColumn<FileEntry, String> sizeColumn = new TableColumn<>("Size");
         sizeColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().record.formattedSize()));
-        fileTable.getColumns().setAll(List.of(fileColumn, sizeColumn));
+        fileTable.getColumns().setAll(List.of(kindColumn, fileColumn, sizeColumn));
         fileColumn.setPrefWidth(340);
         sizeColumn.setPrefWidth(90);
         fileTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -644,24 +661,60 @@ public final class VaultDupeFxApplication extends Application {
     }
 
     private void updateComparison() {
-        showFile(keeperPicker.getValue(), keeperDetails, keeperPreview);
-        showFile(fileTable.getSelectionModel().getSelectedItem(), selectedDetails, selectedPreview);
+        showFile(keeperPicker.getValue(), keeperDetails, keeperPreview, keeperFileIcon);
+        showFile(fileTable.getSelectionModel().getSelectedItem(), selectedDetails, selectedPreview, selectedFileIcon);
         updateActionButtons();
     }
 
-    private void showFile(FileEntry entry, Label details, ImageView imageView) {
+    private void showFile(FileEntry entry, Label details, ImageView imageView, Label fileIcon) {
         if (entry == null) {
             details.setText("No file selected");
             imageView.setImage(null);
+            imageView.setVisible(false);
+            imageView.setManaged(false);
+            fileIcon.setVisible(false);
+            fileIcon.setManaged(false);
             return;
         }
         FileRecord file = entry.record;
         details.setText(file.path() + "\n" + file.formattedSize());
         imageView.setImage(null);
         if (file.category() == com.vaultdupe.core.model.FileCategory.IMAGE) {
+            imageView.setVisible(true);
+            imageView.setManaged(true);
+            fileIcon.setVisible(false);
+            fileIcon.setManaged(false);
             Image image = new Image(file.path().toUri().toString(), 240, 130, true, true, true);
             if (!image.isError()) imageView.setImage(image);
+        } else {
+            imageView.setVisible(false);
+            imageView.setManaged(false);
+            fileIcon.setText(fileTypeCode(file.path()) + "\n" + file.category().name());
+            fileIcon.setVisible(true);
+            fileIcon.setManaged(true);
         }
+    }
+
+    private static Label fileTypeIcon() {
+        Label icon = new Label();
+        icon.getStyleClass().add("file-type-icon");
+        icon.setAlignment(Pos.CENTER);
+        icon.setMinSize(108, 76);
+        icon.setPrefSize(108, 76);
+        icon.setMaxSize(108, 76);
+        icon.setWrapText(true);
+        icon.setVisible(false);
+        icon.setManaged(false);
+        return icon;
+    }
+
+    private static String fileTypeCode(Path path) {
+        Path name = path.getFileName();
+        if (name == null) return "FILE";
+        String value = name.toString();
+        int dot = value.lastIndexOf('.');
+        if (dot <= 0 || dot == value.length() - 1) return "FILE";
+        return value.substring(dot + 1).toUpperCase(Locale.ROOT);
     }
 
     private void updateActionButtons() {

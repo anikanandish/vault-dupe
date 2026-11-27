@@ -47,6 +47,8 @@
 .progress-bar > .bar { -fx-background-radius: 8; -fx-background-insets: 0; }
 .safety-note { -fx-text-fill: #b2bfbc; -fx-background-color: #151b1a; -fx-padding: 11 14; -fx-background-radius: 8; -fx-border-color: #293b37; -fx-border-radius: 8; }
 .image-card { -fx-min-height: 190px; -fx-pref-width: 220px; }
+.file-type-icon { -fx-background-color: #243b37; -fx-background-radius: 12; -fx-border-color: #547b72; -fx-border-radius: 12; -fx-text-fill: #dcebe7; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-alignment: center; }
+.file-type-badge { -fx-background-color: #243b37; -fx-background-radius: 5; -fx-border-color: #547b72; -fx-border-radius: 5; -fx-text-fill: #dcebe7; -fx-font-size: 10px; -fx-font-weight: bold; -fx-padding: 3 5; }
 .image-view { -fx-smooth: true; }
 .tab-pane .tab-header-area .tab-header-background { -fx-background-color: #0d0f10; }
 .tab-pane .tab { -fx-background-color: #171c1d; -fx-background-radius: 7 7 0 0; }
