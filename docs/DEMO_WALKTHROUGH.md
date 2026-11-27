@@ -32,8 +32,9 @@ files remain visible.
 ### 2. Run the scan
 
 Click **Scan demo** and explain that discovery reads the selected files. It
-does not delete or move anything. The expected summary is 12 files and 4
-duplicate groups, with no skipped files.
+does not delete or move anything. The group count depends on the current demo
+files and should include exact-copy, similar-image, and similar-document
+examples.
 
 ### 3. Compare the groups
 
@@ -45,11 +46,15 @@ Open **Duplicate review** and select each row:
 | Coastal sailing image | Similar image | The PNG and JPEG contain a visually similar scene despite different encodings. |
 | Desert road image | Similar image | The thumbnail and full-size image are suggested as a match. |
 | Garden flower image | Similar image | A small added mark leaves the overall perceptual hash close. |
+| VaultDupe storage review DOCX pair | Similar document | The revised document changes wording and file bytes while retaining most three-word text phrases. |
 
 For an image group, compare the previews and point out the paths and sizes. The
 percentage is hash-bit agreement, not the probability that the files are the
 same or safe to replace. The bundled same-size binary decoys and unrelated
-text file should not appear as duplicate groups.
+text file should not appear as duplicate groups. The similar-document example
+uses extracted DOCX text and its Jaccard phrase overlap; it is not a layout or
+meaning comparison. The scanner also supports text extraction from PPTX and
+PDF, including cross-format pairs.
 
 ### 4. Explain the decision and safety boundary
 
@@ -63,7 +68,6 @@ recovery action. The scan itself only reports findings.
 
 ## What this demo does not claim
 
-The current scanner finds exact file copies and approximate image matches. It
-does not identify similar wording in documents, decide which copy is best, or
-find files that are old or unneeded. Keep the demo focused on those supported
-capabilities so the results are clear and reproducible.
+VaultDupe suggests exact copies, visually similar images, and text-similar
+DOCX/PPTX/PDF files. It does not decide which copy is best or determine whether
+a document is obsolete. All approximate groups require human review.

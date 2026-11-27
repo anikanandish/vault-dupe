@@ -710,6 +710,7 @@ public final class VaultDupeFxApplication extends Application {
             case EXACT_BINARY -> "Exact match: SHA-256 confirms these files have identical contents. Keeping one and moving another to the Recycle Bin can reclaim the duplicate file's size.";
             case PERCEPTUAL_IMAGE -> "Image suggestion: these pictures have similar visual hashes. The score is a similarity signal, not proof they are duplicates. Compare the previews before taking action.";
             case SIMILAR_PRESENTATION -> "Presentation suggestion: slide text is substantially similar after normalization. Images, charts, formatting, and speaker notes are not compared. Review both decks before taking action.";
+            case SIMILAR_DOCUMENT -> "Document suggestion: extracted text is substantially similar after normalization. Images, layout, tables, and formatting may differ. Review both documents before taking action.";
         });
         fileTable.setItems(row.files);
         keeperPicker.setItems(row.files);
@@ -974,10 +975,16 @@ public final class VaultDupeFxApplication extends Application {
             case EXACT_BINARY -> "Identical files";
             case PERCEPTUAL_IMAGE -> "Similar images";
             case SIMILAR_PRESENTATION -> "Similar presentations";
+            case SIMILAR_DOCUMENT -> "Similar documents";
         }; }
         String similarity() {
             if (cluster.matchType() == MatchType.EXACT_BINARY) return "SHA-256 same";
-            String measure = cluster.matchType() == MatchType.PERCEPTUAL_IMAGE ? "image hash" : "slide text";
+            String measure = switch (cluster.matchType()) {
+                case PERCEPTUAL_IMAGE -> "image hash";
+                case SIMILAR_PRESENTATION -> "slide text";
+                case SIMILAR_DOCUMENT -> "text";
+                case EXACT_BINARY -> "";
+            };
             return String.format(Locale.ROOT, "%.1f%% %s", cluster.similarityScore(), measure);
         }
         long wastedBytes() {
