@@ -682,11 +682,21 @@ public final class VaultDupeFxApplication extends Application {
         FileEntry keeper = keeperPicker.getValue();
         if (cluster == null || target == null || keeper == null) return;
         String explanation = action == ReclaimAction.TRASH
-                ? "Move this selected file to the system Recycle Bin? You can restore it from there."
-                : "Replace this exact duplicate with a hard link to the selected keeper? Its path remains, but the independent data copy is replaced.";
-        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION, explanation, ButtonType.CANCEL, ButtonType.OK);
+                ? "Move this item to the system Recycle Bin? You can restore it from there."
+                : "Replace this exact duplicate with a hard link to the keeper? Its path remains, but its independent data copy is replaced.";
+        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION, "", ButtonType.CANCEL, ButtonType.OK);
         confirmation.setTitle("Confirm recovery action");
-        confirmation.setHeaderText(action == ReclaimAction.TRASH ? "Move duplicate to Recycle Bin" : "Create hard link");
+        confirmation.setHeaderText(action == ReclaimAction.TRASH
+                ? "Move “" + target.record.path().getFileName() + "” to Recycle Bin?"
+                : "Create a hard link for “" + target.record.path().getFileName() + "”?" );
+        Label explanationLabel = new Label(explanation);
+        explanationLabel.setWrapText(true);
+        VBox actionDetails = new VBox(12,
+                explanationLabel,
+                actionFileDetails(action == ReclaimAction.TRASH ? "ITEM TO MOVE" : "DUPLICATE ITEM", target),
+                actionFileDetails("COPY TO KEEP", keeper));
+        confirmation.getDialogPane().setContent(actionDetails);
+        confirmation.getDialogPane().setPrefWidth(560);
         confirmation.initOwner(getPrimaryStage());
         if (confirmation.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
 
@@ -711,6 +721,20 @@ public final class VaultDupeFxApplication extends Application {
             }
             updateActionButtons();
         }));
+    }
+
+    private VBox actionFileDetails(String heading, FileEntry entry) {
+        Label title = new Label(heading);
+        title.getStyleClass().add("field-label");
+        Label name = new Label(entry.record.path().getFileName().toString());
+        name.getStyleClass().add("section-title");
+        name.setWrapText(true);
+        Label path = new Label(entry.record.path().toString());
+        path.getStyleClass().add("muted-small");
+        path.setWrapText(true);
+        Label size = new Label(entry.record.formattedSize());
+        size.getStyleClass().add("muted-small");
+        return new VBox(3, title, name, path, size);
     }
 
     private void removeTrashedFile(ClusterRow cluster, FileEntry entry) {
