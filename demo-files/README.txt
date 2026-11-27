@@ -32,10 +32,11 @@ HOW TO SHOW IT
 4. Leave the files in place for the demo. If trying a recovery action, use a
    disposable copy of this folder first.
 
-The circle on Overview reports used and free space on the entire drive that
-contains the selected folder. It is not the demo folder size and is not space
-recoverable from duplicate files. “Possible space” is an estimate for the
-extra copies in detected groups; visual image matches need human review.
+The Overview circle compares possible duplicate bytes with the rest of the
+files in the last completed scan. It updates after a scan and after a file is
+moved out of the selected folder. The “moved from folder” amount is not yet
+freed from the drive: Recycle Bin contents still use disk space until the bin
+is emptied. “Possible space” is an estimate; visual image matches need review.
 
 CURRENT LIMITS
 

@@ -20,14 +20,14 @@ mvn exec:java "-Dexec.args=demo-files"
 
 ## Three-minute walkthrough
 
-### 1. Explain the two storage views
+### 1. Explain the two folder-storage views
 
-On Overview, point to **Whole-drive usage**. This circle shows used and free
-capacity on the disk containing the selected folder. It describes the whole
-disk, not the demo folder and not duplicate space. It refreshes every two
-seconds; selecting a file does not change disk capacity. The adjacent file-type
-chart describes the scanned folder; its units adapt so small demo files remain
-visible.
+On Overview, the **Selected-folder cleanup** circle compares the estimated
+duplicate bytes with all other bytes from the latest scan. The center percent
+is the estimated duplicate share of that scan, not the share of the whole
+drive. The amount below it shows both the estimate and scanned total. The
+adjacent file-type chart describes the same scan; its units adapt so small demo
+files remain visible.
 
 ### 2. Run the scan
 
@@ -55,8 +55,11 @@ text file should not appear as duplicate groups.
 
 VaultDupe estimates possible space by treating extra copies in each group as
 potentially removable. That estimate needs human review, especially for image
-suggestions. A user must explicitly choose a keeper and a target before
-requesting a recovery action. The scan itself only reports findings.
+suggestions. After a file is moved to the Recycle Bin, the circle reports the
+remaining possible duplicates and the amount moved out of the selected folder
+this session. Recycle Bin contents still occupy disk capacity until emptied.
+A user must explicitly choose a keeper and a target before requesting a
+recovery action. The scan itself only reports findings.
 
 ## What this demo does not claim
 

@@ -11,8 +11,6 @@ import com.vaultdupe.core.model.ScanState;
 import com.vaultdupe.core.strategy.ReclaimResult;
 import com.vaultdupe.db.DatabaseManager;
 import com.vaultdupe.db.ScanSessionSummary;
-import javafx.animation.KeyFrame;
-import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleIntegerProperty;
@@ -54,7 +52,6 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
-import javafx.util.Duration;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -74,8 +71,8 @@ public final class VaultDupeFxApplication extends Application {
     private final TabPane views = new TabPane();
     private final PieChart driveUsageChart = new PieChart();
     private final Label drivePercent = new Label("—%");
-    private final Label driveCaption = new Label("Select a folder");
-    private final Label driveScope = new Label("Whole-disk capacity, separate from duplicate space");
+    private final Label driveCaption = new Label("scan a folder");
+    private final Label driveScope = new Label("Scan results will show possible duplicate space in the selected folder.");
     private ScrollPane pageScroll;
     private final ComboBox<FileEntry> keeperPicker = new ComboBox<>();
     private final Label folderLabel = new Label("Choose a folder to begin");
@@ -103,10 +100,9 @@ public final class VaultDupeFxApplication extends Application {
     private DatabaseManager database;
     private StorageEngineService engine;
     private ExecutorService actions;
-    private Timeline driveRefresh;
     private Path selectedRoot;
-    private long displayedDriveUsed = -1;
-    private long displayedDriveAvailable = -1;
+    private long scannedFolderBytes;
+    private long movedFromFolderBytes;
     private long activeSessionId = -1;
     private boolean scanRunning;
     private boolean actionRunning;
@@ -138,18 +134,13 @@ public final class VaultDupeFxApplication extends Application {
         stage.setMinHeight(680);
         stage.setScene(scene);
         stage.show();
-        driveRefresh = new Timeline(new KeyFrame(Duration.seconds(2), event -> {
-            if (selectedRoot != null) updateDriveUsage(selectedRoot);
-        }));
-        driveRefresh.setCycleCount(Timeline.INDEFINITE);
-        driveRefresh.play();
         Path demoRoot = Path.of("demo-files").toAbsolutePath().normalize();
         if (demoRoot.toFile().isDirectory()) {
             selectedRoot = demoRoot;
             folderLabel.setText(demoRoot.toString());
-            updateDriveUsage(demoRoot);
             statusLabel.setText("Demo folder ready — click Scan demo");
         }
+        updateFolderSpace();
         updateActionButtons();
     }
 
@@ -391,9 +382,10 @@ public final class VaultDupeFxApplication extends Application {
     private VBox buildDonutPanel() {
         driveUsageChart.setLabelsVisible(false);
         driveUsageChart.setLegendVisible(false);
+        driveUsageChart.setAnimated(false);
         driveUsageChart.setStartAngle(90);
         driveUsageChart.setClockwise(true);
-        Tooltip.install(driveUsageChart, new Tooltip("Used and free space on the entire drive containing the selected folder. This is separate from the scan size and possible duplicate space."));
+        Tooltip.install(driveUsageChart, new Tooltip("Estimated duplicate space remaining in the latest folder scan. Similar-image matches are suggestions, not confirmed savings."));
         driveUsageChart.setPrefSize(250, 240);
         driveUsageChart.setMinSize(220, 220);
         Circle hole = new Circle(62, javafx.scene.paint.Color.web("#151819"));
@@ -406,7 +398,7 @@ public final class VaultDupeFxApplication extends Application {
         driveScope.setWrapText(true);
         driveScope.setMaxWidth(250);
         driveScope.setAlignment(Pos.CENTER);
-        Label driveTitle = new Label("Whole-drive usage");
+        Label driveTitle = new Label("Selected-folder cleanup");
         driveTitle.getStyleClass().add("section-title");
         VBox driveCard = new VBox(8, driveTitle, donut, driveScope);
         driveCard.getStyleClass().add("details-panel");
@@ -415,31 +407,47 @@ public final class VaultDupeFxApplication extends Application {
         return driveCard;
     }
 
-    private void updateDriveUsage(Path folder) {
-        if (folder == null) return;
-        try {
-            var store = java.nio.file.Files.getFileStore(folder);
-            long total = store.getTotalSpace();
-            long free = store.getUsableSpace();
-            if (total <= 0) return;
-            long used = Math.max(0, total - free);
-            if (used != displayedDriveUsed || free != displayedDriveAvailable) {
-                driveUsageChart.setData(FXCollections.observableArrayList(
-                        new PieChart.Data("Used", used), new PieChart.Data("Available", free)));
-                displayedDriveUsed = used;
-                displayedDriveAvailable = free;
-            }
-            drivePercent.setText(String.format(Locale.ROOT, "%.0f%%", used * 100.0 / total));
-            driveCaption.setText("used");
-            String drive = folder.toAbsolutePath().getRoot() == null
-                    ? store.name() : folder.toAbsolutePath().getRoot().toString().replace("\\", "");
-            driveScope.setText(String.format(Locale.ROOT, "Entire %s drive · %s available of %s\nRefreshes every 2 seconds · not duplicate space",
-                    drive, formatBytes(free), formatBytes(total)));
-        } catch (IOException ignored) {
+    private void updateFolderSpace() {
+        if (scannedFolderBytes <= 0) {
+            driveUsageChart.setData(FXCollections.observableArrayList());
             drivePercent.setText("—%");
-            driveCaption.setText("drive unavailable");
-            driveScope.setText("Whole-disk capacity is unavailable for this folder");
+            driveCaption.setText("scan a folder");
+            driveScope.setText("The circle will show estimated duplicate space after a scan.");
+            return;
         }
+        long possible = clusterRows.stream().mapToLong(ClusterRow::wastedBytes).sum();
+        possible = Math.min(possible, scannedFolderBytes);
+        long other = scannedFolderBytes - possible;
+        driveUsageChart.setData(FXCollections.observableArrayList(
+                new PieChart.Data("Possible duplicate space", possible),
+                new PieChart.Data("Other scanned files", other)));
+        drivePercent.setText(String.format(Locale.ROOT, "%.0f%%", possible * 100.0 / scannedFolderBytes));
+        driveCaption.setText("possible");
+        String detail = String.format(Locale.ROOT, "%s possible of %s scanned", formatBytes(possible), formatBytes(scannedFolderBytes));
+        if (movedFromFolderBytes > 0) {
+            detail += String.format(Locale.ROOT, "\nMoved from folder this session: %s", formatBytes(movedFromFolderBytes))
+                    + "\nIn Recycle Bin; empty it to free drive space.";
+        } else {
+            detail += "\nEstimate only · review matches before acting.";
+        }
+        driveScope.setText(detail);
+    }
+
+    private void resetScanDisplay() {
+        activeSessionId = -1;
+        scannedFolderBytes = 0;
+        movedFromFolderBytes = 0;
+        clusterRows.clear();
+        fileTable.getItems().clear();
+        keeperPicker.getItems().clear();
+        allFilesTable.getItems().clear();
+        filesMetric.setText("—");
+        groupsMetric.setText("—");
+        spaceMetric.setText("—");
+        storageTreemap.showFiles(selectedRoot, List.of());
+        updateTypeChart(List.of());
+        updateFolderSpace();
+        updateActionButtons();
     }
 
     private VBox metricCard(String caption, Label value) {
@@ -513,7 +521,7 @@ public final class VaultDupeFxApplication extends Application {
         if (folder != null) {
             selectedRoot = folder.toPath().toAbsolutePath().normalize();
             folderLabel.setText(selectedRoot.toString());
-            updateDriveUsage(selectedRoot);
+            resetScanDisplay();
             statusLabel.setText("Folder selected");
         }
     }
@@ -526,7 +534,6 @@ public final class VaultDupeFxApplication extends Application {
         }
         selectedRoot = demoRoot;
         folderLabel.setText(demoRoot.toString());
-        updateDriveUsage(demoRoot);
         startScan();
     }
 
@@ -534,10 +541,8 @@ public final class VaultDupeFxApplication extends Application {
 
     private void startScan() {
         if (selectedRoot == null) { chooseFolder(); if (selectedRoot == null) return; }
+        resetScanDisplay();
         scanRunning = true;
-        clusterRows.clear();
-        fileTable.getItems().clear();
-        keeperPicker.getItems().clear();
         filesMetric.setText("0");
         groupsMetric.setText("0");
         spaceMetric.setText("0 B");
@@ -578,8 +583,11 @@ public final class VaultDupeFxApplication extends Application {
         groupsMetric.setText(Integer.toString(result.clusters().size()));
         spaceMetric.setText(formatBytes(result.estimatedWastedBytes()));
         for (DuplicateCluster cluster : result.clusters()) clusterRows.add(new ClusterRow(cluster));
+        scannedFolderBytes = result.scannedFiles().stream().mapToLong(FileRecord::sizeBytes).sum();
+        movedFromFolderBytes = 0;
         storageTreemap.showFiles(result.root(), result.scannedFiles());
         updateTypeChart(result.scannedFiles());
+        updateFolderSpace();
         if (!clusterRows.isEmpty()) clusterTable.getSelectionModel().select(0);
         statusLabel.setText(result.state() + (result.filesSkipped() == 0 ? "" : " · " + result.filesSkipped() + " skipped"));
         if (result.state() == ScanState.FAILED) showError("Scan failed", String.join("\n", result.warnings()));
@@ -706,7 +714,10 @@ public final class VaultDupeFxApplication extends Application {
     }
 
     private void removeTrashedFile(ClusterRow cluster, FileEntry entry) {
+        movedFromFolderBytes += entry.record.sizeBytes();
+        scannedFolderBytes = Math.max(0, scannedFolderBytes - entry.record.sizeBytes());
         cluster.files.remove(entry);
+        allFilesTable.getItems().removeIf(file -> file.path().equals(entry.record.path()));
         if (cluster.files.size() < 2) clusterRows.remove(cluster);
         else clusterTable.refresh();
         if (!clusterRows.isEmpty() && clusterTable.getSelectionModel().getSelectedItem() == null)
@@ -715,9 +726,13 @@ public final class VaultDupeFxApplication extends Application {
             fileTable.getItems().clear();
             keeperPicker.getItems().clear();
         }
+        filesMetric.setText(Integer.toString(allFilesTable.getItems().size()));
         groupsMetric.setText(Integer.toString(clusterRows.size()));
         long currentWasted = clusterRows.stream().mapToLong(ClusterRow::wastedBytes).sum();
         spaceMetric.setText(formatBytes(currentWasted));
+        updateTypeChart(allFilesTable.getItems());
+        storageTreemap.showFiles(selectedRoot, allFilesTable.getItems());
+        updateFolderSpace();
     }
 
     private void showHistory(Stage owner) {
@@ -805,7 +820,6 @@ public final class VaultDupeFxApplication extends Application {
     }
 
     @Override public void stop() throws Exception {
-        if (driveRefresh != null) driveRefresh.stop();
         if (engine != null) engine.close();
         if (actions != null) actions.shutdown();
         if (database != null) database.close();
