@@ -24,8 +24,9 @@ mvn exec:java "-Dexec.args=demo-files"
 
 On Overview, point to **Whole-drive usage**. This circle shows used and free
 capacity on the disk containing the selected folder. It describes the whole
-disk, not the demo folder and not duplicate space. The adjacent file-type chart
-describes the scanned folder; its units adapt so small demo files remain
+disk, not the demo folder and not duplicate space. It refreshes every two
+seconds; selecting a file does not change disk capacity. The adjacent file-type
+chart describes the scanned folder; its units adapt so small demo files remain
 visible.
 
 ### 2. Run the scan

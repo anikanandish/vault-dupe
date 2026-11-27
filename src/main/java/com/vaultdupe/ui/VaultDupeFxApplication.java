@@ -11,6 +11,8 @@ import com.vaultdupe.core.model.ScanState;
 import com.vaultdupe.core.strategy.ReclaimResult;
 import com.vaultdupe.db.DatabaseManager;
 import com.vaultdupe.db.ScanSessionSummary;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleIntegerProperty;
@@ -21,6 +23,7 @@ import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Bounds;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -43,6 +46,7 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.Node;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -50,6 +54,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -93,11 +98,15 @@ public final class VaultDupeFxApplication extends Application {
     private final Button cancelButton = new Button("Cancel");
     private final Button trashButton = new Button("Move selected to Recycle Bin");
     private final Button hardLinkButton = new Button("Replace with hard link");
+    private Button activeNavButton;
 
     private DatabaseManager database;
     private StorageEngineService engine;
     private ExecutorService actions;
+    private Timeline driveRefresh;
     private Path selectedRoot;
+    private long displayedDriveUsed = -1;
+    private long displayedDriveAvailable = -1;
     private long activeSessionId = -1;
     private boolean scanRunning;
     private boolean actionRunning;
@@ -129,6 +138,11 @@ public final class VaultDupeFxApplication extends Application {
         stage.setMinHeight(680);
         stage.setScene(scene);
         stage.show();
+        driveRefresh = new Timeline(new KeyFrame(Duration.seconds(2), event -> {
+            if (selectedRoot != null) updateDriveUsage(selectedRoot);
+        }));
+        driveRefresh.setCycleCount(Timeline.INDEFINITE);
+        driveRefresh.play();
         Path demoRoot = Path.of("demo-files").toAbsolutePath().normalize();
         if (demoRoot.toFile().isDirectory()) {
             selectedRoot = demoRoot;
@@ -245,11 +259,17 @@ public final class VaultDupeFxApplication extends Application {
         brand.getStyleClass().add("sidebar-brand");
         Label mainMenu = new Label("MAIN MENU");
         mainMenu.getStyleClass().add("sidebar-caption");
+        Button overview = navButton("⌂   Overview", () -> {
+            views.getSelectionModel().select(0);
+            pageScroll.setVvalue(0);
+        });
         VBox menu = new VBox(8, mainMenu,
-                navButton("⌂   Overview", () -> { pageScroll.setVvalue(0); views.getSelectionModel().select(0); }),
-                navButton("≡   Files", () -> views.getSelectionModel().select(1)),
-                navButton("⌕   Duplicate Scanner", () -> views.getSelectionModel().select(0)),
-                navButton("◉   Storage", () -> views.getSelectionModel().select(2)));
+                overview,
+                navButton("≡   Files", () -> navigateToView(1)),
+                navButton("⌕   Duplicate Scanner", () -> navigateToView(0)),
+                navButton("◉   Storage", () -> navigateToView(2)));
+        activeNavButton = overview;
+        overview.getStyleClass().add("active");
         Label workspace = new Label("WORKSPACE");
         workspace.getStyleClass().add("sidebar-caption");
         Button activity = navButton("◷   Activity", () -> showHistory(stage));
@@ -264,8 +284,25 @@ public final class VaultDupeFxApplication extends Application {
         Button button = new Button(text);
         button.getStyleClass().add("sidebar-nav");
         button.setMaxWidth(Double.MAX_VALUE);
-        button.setOnAction(event -> action.run());
+        button.setOnAction(event -> {
+            action.run();
+            if (activeNavButton != null) activeNavButton.getStyleClass().remove("active");
+            activeNavButton = button;
+            if (!button.getStyleClass().contains("active")) button.getStyleClass().add("active");
+        });
         return button;
+    }
+
+    private void navigateToView(int index) {
+        views.getSelectionModel().select(index);
+        Platform.runLater(() -> {
+            Node content = pageScroll.getContent();
+            double scrollRange = content.getBoundsInLocal().getHeight() - pageScroll.getViewportBounds().getHeight();
+            if (scrollRange <= 0) return;
+            Bounds tabBounds = views.getBoundsInParent();
+            double target = Math.max(0, Math.min(1, tabBounds.getMinY() / scrollRange));
+            pageScroll.setVvalue(target);
+        });
     }
 
     private VBox buildAllFilesView() {
@@ -386,13 +423,17 @@ public final class VaultDupeFxApplication extends Application {
             long free = store.getUsableSpace();
             if (total <= 0) return;
             long used = Math.max(0, total - free);
-            driveUsageChart.setData(FXCollections.observableArrayList(
-                    new PieChart.Data("Used", used), new PieChart.Data("Free", free)));
+            if (used != displayedDriveUsed || free != displayedDriveAvailable) {
+                driveUsageChart.setData(FXCollections.observableArrayList(
+                        new PieChart.Data("Used", used), new PieChart.Data("Available", free)));
+                displayedDriveUsed = used;
+                displayedDriveAvailable = free;
+            }
             drivePercent.setText(String.format(Locale.ROOT, "%.0f%%", used * 100.0 / total));
             driveCaption.setText("used");
             String drive = folder.toAbsolutePath().getRoot() == null
                     ? store.name() : folder.toAbsolutePath().getRoot().toString().replace("\\", "");
-            driveScope.setText(String.format(Locale.ROOT, "Entire %s drive · %s free of %s\nNot the space recoverable from duplicates",
+            driveScope.setText(String.format(Locale.ROOT, "Entire %s drive · %s available of %s\nRefreshes every 2 seconds · not duplicate space",
                     drive, formatBytes(free), formatBytes(total)));
         } catch (IOException ignored) {
             drivePercent.setText("—%");
@@ -764,6 +805,7 @@ public final class VaultDupeFxApplication extends Application {
     }
 
     @Override public void stop() throws Exception {
+        if (driveRefresh != null) driveRefresh.stop();
         if (engine != null) engine.close();
         if (actions != null) actions.shutdown();
         if (database != null) database.close();

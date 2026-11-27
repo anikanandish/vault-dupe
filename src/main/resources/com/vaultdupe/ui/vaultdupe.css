@@ -72,6 +72,7 @@
 .sidebar-caption { -fx-text-fill: #778280; -fx-font-size: 10px; -fx-font-weight: bold; -fx-padding: 8 10 3 10; }
 .sidebar-nav { -fx-background-color: transparent; -fx-text-fill: #aab5b3; -fx-alignment: center-left; -fx-padding: 12 14; -fx-font-weight: normal; }
 .sidebar-nav:hover { -fx-background-color: #1b2926; -fx-text-fill: #eff5f3; }
+.sidebar-nav.active { -fx-background-color: #1b2926; -fx-text-fill: #eff5f3; -fx-font-weight: bold; }
 .donut-percent { -fx-text-fill: #e9eeee; -fx-font-size: 22px; -fx-font-weight: bold; }
 .default-color0.chart-pie { -fx-pie-color: #709b93; }
 .default-color1.chart-pie { -fx-pie-color: #29302f; }
