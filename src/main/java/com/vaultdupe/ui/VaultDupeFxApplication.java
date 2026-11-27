@@ -90,9 +90,12 @@ public final class VaultDupeFxApplication extends Application {
     private final ProgressBar progressBar = new ProgressBar(0);
     private final StorageTreemapView storageTreemap = new StorageTreemapView();
     private final CategoryAxis typeAxis = new CategoryAxis();
-    private final NumberAxis bytesAxis = new NumberAxis();
-    private final BarChart<String, Number> typeChart = new BarChart<>(typeAxis, bytesAxis);
+    private final NumberAxis typeValueAxis = new NumberAxis();
+    private final BarChart<Number, String> typeChart = new BarChart<>(typeValueAxis, typeAxis);
+    private final ComboBox<String> typeMetricPicker = new ComboBox<>();
     private final VBox typeBreakdown = new VBox(6);
+    private java.util.Map<com.vaultdupe.core.model.FileCategory, Long> typeByteTotals = java.util.Map.of();
+    private java.util.Map<com.vaultdupe.core.model.FileCategory, Long> typeFileCounts = java.util.Map.of();
     private final Button scanButton = new Button("Start scan");
     private final Button demoButton = new Button("Scan demo");
     private final Button cancelButton = new Button("Cancel");
@@ -362,19 +365,28 @@ public final class VaultDupeFxApplication extends Application {
     private VBox buildTypeChartPanel() {
         Label chartTitle = new Label("Storage by file type");
         chartTitle.getStyleClass().add("section-title");
-        Label chartHelp = new Label("Bar height is total file size by type. The breakdown lists exact totals and file counts; hover over a bar for details.");
+        typeMetricPicker.setItems(FXCollections.observableArrayList("Total size", "File count"));
+        typeMetricPicker.setValue("File count");
+        typeMetricPicker.setOnAction(event -> renderTypeChart());
+        typeMetricPicker.setPrefWidth(130);
+        Label measureLabel = new Label("Measure");
+        measureLabel.getStyleClass().add("field-label");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox chartHeading = new HBox(10, chartTitle, spacer, measureLabel, typeMetricPicker);
+        chartHeading.setAlignment(Pos.CENTER_LEFT);
+        Label chartHelp = new Label("Switch measures to compare total space or number of files. The rows show exact sizes and counts; hover over a bar for details.");
         chartHelp.getStyleClass().add("muted");
         chartHelp.setWrapText(true);
         typeAxis.setLabel("File type");
-        bytesAxis.setLabel("Space used (auto-scaled)");
-        typeChart.setTitle("Folder contents");
+        typeValueAxis.setLabel("Total space (auto-scaled)");
         typeChart.setLegendVisible(false);
         typeChart.setAnimated(true);
         typeChart.setCategoryGap(22);
         typeChart.setBarGap(5);
         typeChart.setMinHeight(260);
         typeChart.setPrefHeight(340);
-        VBox chartPanel = new VBox(10, chartTitle, chartHelp, typeBreakdown, typeChart);
+        VBox chartPanel = new VBox(10, chartHeading, chartHelp, typeBreakdown, typeChart);
         chartPanel.getStyleClass().add("details-panel");
         chartPanel.setPadding(new Insets(18));
         VBox.setVgrow(typeChart, Priority.ALWAYS);
@@ -638,10 +650,21 @@ public final class VaultDupeFxApplication extends Application {
                     row.setAlignment(Pos.CENTER_LEFT);
                     typeBreakdown.getChildren().add(row);
                 });
-        long largestCategory = totals.values().stream().mapToLong(Long::longValue).max().orElse(0L);
+        typeByteTotals = java.util.Map.copyOf(totals);
+        typeFileCounts = java.util.Map.copyOf(counts);
+        renderTypeChart();
+    }
+
+    private void renderTypeChart() {
+        boolean byCount = "File count".equals(typeMetricPicker.getValue());
+        java.util.Map<com.vaultdupe.core.model.FileCategory, Long> values = byCount ? typeFileCounts : typeByteTotals;
+        long largestCategory = values.values().stream().mapToLong(Long::longValue).max().orElse(0L);
         double divisor;
         String unit;
-        if (largestCategory >= 1024L * 1024 * 1024) {
+        if (byCount) {
+            divisor = 1.0;
+            unit = "files";
+        } else if (largestCategory >= 1024L * 1024 * 1024) {
             divisor = 1024.0 * 1024 * 1024;
             unit = "GB";
         } else if (largestCategory >= 1024L * 1024) {
@@ -654,13 +677,16 @@ public final class VaultDupeFxApplication extends Application {
             divisor = 1.0;
             unit = "B";
         }
-        XYChart.Series<String, Number> series = new XYChart.Series<>();
-        totals.entrySet().stream().sorted(java.util.Map.Entry.<com.vaultdupe.core.model.FileCategory, Long>comparingByValue().reversed())
+        typeChart.setTitle(byCount ? "File count by type" : "Total size by type");
+        typeValueAxis.setLabel(byCount ? "Number of files" : "Total space (" + unit + ")");
+        typeValueAxis.setForceZeroInRange(true);
+        XYChart.Series<Number, String> series = new XYChart.Series<>();
+        values.entrySet().stream().sorted(java.util.Map.Entry.<com.vaultdupe.core.model.FileCategory, Long>comparingByValue().reversed())
                 .forEach(entry -> {
                     var category = entry.getKey();
-                    long bytes = entry.getValue();
-                    long count = counts.getOrDefault(category, 0L);
-                    XYChart.Data<String, Number> bar = new XYChart.Data<>(category.name(), bytes / divisor);
+                    long count = typeFileCounts.getOrDefault(category, 0L);
+                    long bytes = typeByteTotals.getOrDefault(category, 0L);
+                    XYChart.Data<Number, String> bar = new XYChart.Data<>(entry.getValue() / divisor, category.name());
                     bar.nodeProperty().addListener((observable, oldNode, node) -> {
                         if (node != null) Tooltip.install(node, new Tooltip(category.name() + " · " + count
                                 + (count == 1 ? " file · " : " files · ") + formatBytes(bytes)));
@@ -668,8 +694,6 @@ public final class VaultDupeFxApplication extends Application {
                     series.getData().add(bar);
                 });
         typeChart.getData().setAll(List.of(series));
-        bytesAxis.setLabel("Space used (" + unit + ")");
-        bytesAxis.setForceZeroInRange(true);
     }
 
     private void showCluster(ClusterRow row) {
