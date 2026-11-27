@@ -436,7 +436,7 @@ public final class VaultDupeFxApplication extends Application {
         driveUsageChart.setData(FXCollections.observableArrayList(
                 new PieChart.Data("Possible duplicate space", possible),
                 new PieChart.Data("Other scanned files", other)));
-        drivePercent.setText(String.format(Locale.ROOT, "%.0f%%", possible * 100.0 / scannedFolderBytes));
+        drivePercent.setText(String.format(Locale.ROOT, "%.1f%%", possible * 100.0 / scannedFolderBytes));
         driveCaption.setText("possible");
         String detail = String.format(Locale.ROOT, "%s possible of %s scanned", formatBytes(possible), formatBytes(scannedFolderBytes));
         if (movedFromFolderBytes > 0) {
