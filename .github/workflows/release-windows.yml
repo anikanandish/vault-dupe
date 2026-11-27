@@ -1,0 +1,66 @@
+name: Build and publish Windows app
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build the app
+        run: mvn --batch-mode -DskipTests package
+
+      - name: Collect runtime libraries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path target/package-input | Out-Null
+          mvn --batch-mode dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/package-input
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $appJar = Get-ChildItem target -Filter 'vault-dupe-*.jar' | Where-Object { $_.Name -notmatch 'sources|javadoc' } | Select-Object -First 1
+          if (-not $appJar) { throw 'The application JAR was not produced.' }
+          Copy-Item -LiteralPath $appJar.FullName -Destination target/package-input
+
+      - name: Create portable Windows app
+        shell: pwsh
+        run: |
+          $appJar = Get-ChildItem target/package-input -Filter 'vault-dupe-*.jar' | Select-Object -First 1
+          $appVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+          jpackage --type app-image --name VaultDupe --dest target/dist --input target/package-input --main-jar $appJar.Name --main-class com.vaultdupe.ui.VaultDupeFxApplication --app-version $appVersion
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath demo-files -Destination target/dist/VaultDupe/demo-files -Recurse
+          @'
+          @echo off
+          cd /d "%~dp0"
+          start "" "%~dp0VaultDupe\bin\VaultDupe.exe"
+          '@ | Set-Content -LiteralPath 'target/dist/Start VaultDupe.bat' -Encoding ASCII
+          @'
+          VaultDupe for Windows
+
+          1. Extract the entire ZIP to a folder you can write to.
+          2. Double-click "Start VaultDupe.bat".
+          3. Use "Scan demo" to try the included examples, or choose a folder.
+
+          Scans run locally on your computer. The scan itself is read-only;
+          files are changed only after you select a recovery action in the app.
+          '@ | Set-Content -LiteralPath 'target/dist/Start Here.txt' -Encoding UTF8
+          Compress-Archive -Path 'target/dist/VaultDupe', 'target/dist/Start VaultDupe.bat', 'target/dist/Start Here.txt' -DestinationPath 'target/dist/VaultDupe-Windows.zip' -CompressionLevel Optimal
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME target/dist/VaultDupe-Windows.zip --title "VaultDupe $env:GITHUB_REF_NAME" --generate-notes

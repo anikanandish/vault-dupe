@@ -2,6 +2,12 @@
 
 VaultDupe is a Java 17 storage analyzer and duplicate finder. The backend scans a selected folder, reports exact and visually similar image groups, caches scan hashes in SQLite, and keeps scan history. Scanning is read-only: it does not modify or remove files.
 
+## Share the Windows app
+
+Download the latest portable Windows build from [GitHub Releases](https://github.com/anikanandish/vault-dupe/releases/latest). Extract the ZIP, then double-click **Start VaultDupe.bat**. The package includes Java and the demo folder, so friends do not need to install Java or Maven. It scans folders locally on their own computer; the app is not a browser-hosted service.
+
+Each `v*` Git tag triggers a Windows package build and publishes it as a GitHub Release.
+
 ## Build and run
 
 From the repository root in PowerShell, launch the desktop application with:
