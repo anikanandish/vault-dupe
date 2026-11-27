@@ -200,7 +200,7 @@ public final class VaultDupeFxApplication extends Application {
         Button browse = new Button("Choose folder");
         browse.getStyleClass().add("secondary-button");
         browse.setOnAction(event -> chooseFolder());
-        demoButton.getStyleClass().add("secondary-button");
+        demoButton.getStyleClass().addAll("secondary-button", "violet-button");
         demoButton.setOnAction(event -> scanDemo());
         folderLabel.getStyleClass().add("path-label");
         HBox folderBar = new HBox(12, browse, demoButton, folderLabel);
@@ -343,7 +343,7 @@ public final class VaultDupeFxApplication extends Application {
         fileTable.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, newValue) -> updateComparison());
         Label actionHeading = new Label("Recovery action");
         actionHeading.getStyleClass().add("field-label");
-        trashButton.getStyleClass().add("secondary-button");
+        trashButton.getStyleClass().addAll("secondary-button", "warning-button");
         hardLinkButton.getStyleClass().add("primary-button");
         trashButton.setOnAction(event -> confirmReclaim(ReclaimAction.TRASH));
         hardLinkButton.setOnAction(event -> confirmReclaim(ReclaimAction.HARDLINK));
@@ -403,7 +403,7 @@ public final class VaultDupeFxApplication extends Application {
         Tooltip.install(driveUsageChart, new Tooltip("Estimated duplicate space remaining in the latest folder scan. Similar-image matches are suggestions, not confirmed savings."));
         driveUsageChart.setPrefSize(250, 240);
         driveUsageChart.setMinSize(220, 220);
-        Circle hole = new Circle(62, javafx.scene.paint.Color.web("#151819"));
+        Circle hole = new Circle(62, javafx.scene.paint.Color.web("#1a223c"));
         drivePercent.getStyleClass().add("donut-percent");
         driveCaption.getStyleClass().add("muted-small");
         VBox center = new VBox(1, drivePercent, driveCaption);
@@ -483,6 +483,12 @@ public final class VaultDupeFxApplication extends Application {
             Tooltip.install(card, tooltip);
         }
         card.getStyleClass().add("metric-card");
+        card.getStyleClass().add(switch (caption) {
+            case "FILES SCANNED" -> "metric-files";
+            case "DUPLICATE GROUPS" -> "metric-groups";
+            case "POSSIBLE SPACE (REVIEW FIRST)" -> "metric-space";
+            default -> "";
+        });
         card.setPadding(new Insets(14, 16, 14, 16));
         return card;
     }
@@ -507,6 +513,26 @@ public final class VaultDupeFxApplication extends Application {
         clusterTable.setPlaceholder(new Label("Choose a folder and start a scan"));
         TableColumn<ClusterRow, String> matchColumn = new TableColumn<>("Match");
         matchColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().matchType()));
+        matchColumn.setCellFactory(column -> new javafx.scene.control.TableCell<>() {
+            private final Label badge = new Label();
+            { badge.getStyleClass().add("match-badge"); }
+            @Override protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                badge.getStyleClass().removeAll("match-exact", "match-image", "match-document");
+                if (empty || item == null) {
+                    setGraphic(null);
+                    setText(null);
+                } else {
+                    badge.setText(item);
+                    String lower = item.toLowerCase(java.util.Locale.ROOT);
+                    badge.getStyleClass().add(lower.contains("exact") || lower.contains("identical")
+                            ? "match-exact" : lower.contains("image") || lower.contains("visual")
+                            ? "match-image" : "match-document");
+                    setGraphic(badge);
+                    setText(null);
+                }
+            }
+        });
         TableColumn<ClusterRow, String> similarityColumn = new TableColumn<>("Match detail");
         similarityColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().similarity()));
         TableColumn<ClusterRow, Number> countColumn = new TableColumn<>("Files");
@@ -647,6 +673,7 @@ public final class VaultDupeFxApplication extends Application {
                     size.getStyleClass().add("type-breakdown-size");
                     HBox row = new HBox(10, kind, fileCount, spacer, size);
                     row.getStyleClass().add("type-breakdown-row");
+                    row.getStyleClass().add(category.name().toLowerCase(java.util.Locale.ROOT));
                     row.setAlignment(Pos.CENTER_LEFT);
                     typeBreakdown.getChildren().add(row);
                 });
@@ -687,9 +714,20 @@ public final class VaultDupeFxApplication extends Application {
                     long count = typeFileCounts.getOrDefault(category, 0L);
                     long bytes = typeByteTotals.getOrDefault(category, 0L);
                     XYChart.Data<Number, String> bar = new XYChart.Data<>(entry.getValue() / divisor, category.name());
+                    String color = switch (category.name()) {
+                        case "DOCUMENT" -> "#8069e8";
+                        case "IMAGE" -> "#f2766b";
+                        case "VIDEO" -> "#4ea1ff";
+                        case "AUDIO" -> "#f4b942";
+                        case "ARCHIVE" -> "#22b8aa";
+                        default -> "#96a0b8";
+                    };
                     bar.nodeProperty().addListener((observable, oldNode, node) -> {
-                        if (node != null) Tooltip.install(node, new Tooltip(category.name() + " · " + count
-                                + (count == 1 ? " file · " : " files · ") + formatBytes(bytes)));
+                        if (node != null) {
+                            node.setStyle("-fx-bar-fill: " + color + ";");
+                            Tooltip.install(node, new Tooltip(category.name() + " · " + count
+                                    + (count == 1 ? " file · " : " files · ") + formatBytes(bytes)));
+                        }
                     });
                     series.getData().add(bar);
                 });
