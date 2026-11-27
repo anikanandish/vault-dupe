@@ -403,7 +403,7 @@ public final class VaultDupeFxApplication extends Application {
         Tooltip.install(driveUsageChart, new Tooltip("Estimated duplicate space remaining in the latest folder scan. Similar-image matches are suggestions, not confirmed savings."));
         driveUsageChart.setPrefSize(250, 240);
         driveUsageChart.setMinSize(220, 220);
-        Circle hole = new Circle(62, javafx.scene.paint.Color.web("#1a223c"));
+        Circle hole = new Circle(62, javafx.scene.paint.Color.web("#14243a"));
         drivePercent.getStyleClass().add("donut-percent");
         driveCaption.getStyleClass().add("muted-small");
         VBox center = new VBox(1, drivePercent, driveCaption);
@@ -715,12 +715,12 @@ public final class VaultDupeFxApplication extends Application {
                     long bytes = typeByteTotals.getOrDefault(category, 0L);
                     XYChart.Data<Number, String> bar = new XYChart.Data<>(entry.getValue() / divisor, category.name());
                     String color = switch (category.name()) {
-                        case "DOCUMENT" -> "#8069e8";
-                        case "IMAGE" -> "#f2766b";
-                        case "VIDEO" -> "#4ea1ff";
-                        case "AUDIO" -> "#f4b942";
-                        case "ARCHIVE" -> "#22b8aa";
-                        default -> "#96a0b8";
+                        case "DOCUMENT" -> "#25c6dc";
+                        case "IMAGE" -> "#438dd0";
+                        case "VIDEO" -> "#657ce0";
+                        case "AUDIO" -> "#39b9b5";
+                        case "ARCHIVE" -> "#287f9f";
+                        default -> "#71869a";
                     };
                     bar.nodeProperty().addListener((observable, oldNode, node) -> {
                         if (node != null) {
