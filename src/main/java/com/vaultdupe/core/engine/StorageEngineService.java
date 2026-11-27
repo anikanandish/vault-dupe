@@ -101,6 +101,13 @@ public final class StorageEngineService implements AutoCloseable {
                 filesSkipped += perceptual.skipped();
                 mergeWarnings(warnings, perceptual.warnings());
             }
+            if (options.similarPresentationMatching() && !cancelled.get()) {
+                PresentationSimilarityScanner.StageResult presentation = new PresentationSimilarityScanner()
+                        .scan(snapshot.files(), exact.hashesByPath(), cancelled::get, progress);
+                clusters.addAll(presentation.clusters());
+                filesSkipped += presentation.skipped();
+                mergeWarnings(warnings, presentation.warnings());
+            }
             state = cancelled.get() ? ScanState.CANCELLED : ScanState.COMPLETED;
         } catch (Exception ex) {
             failure = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();

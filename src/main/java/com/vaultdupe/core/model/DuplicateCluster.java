@@ -15,6 +15,11 @@ public record DuplicateCluster(String id, MatchType matchType, double similarity
                 similarityScore, List.copyOf(files), estimatedWasted(files));
     }
 
+    public static DuplicateCluster similarPresentation(List<FileRecord> files, double similarityScore) {
+        return new DuplicateCluster(UUID.randomUUID().toString(), MatchType.SIMILAR_PRESENTATION,
+                similarityScore, List.copyOf(files), estimatedWasted(files));
+    }
+
     public DuplicateCluster {
         files = List.copyOf(files);
         if (files.size() < 2) throw new IllegalArgumentException("A duplicate cluster requires at least two files");

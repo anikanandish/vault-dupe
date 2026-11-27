@@ -507,7 +507,7 @@ public final class VaultDupeFxApplication extends Application {
         clusterTable.setPlaceholder(new Label("Choose a folder and start a scan"));
         TableColumn<ClusterRow, String> matchColumn = new TableColumn<>("Match");
         matchColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().matchType()));
-        TableColumn<ClusterRow, String> similarityColumn = new TableColumn<>("Hash result");
+        TableColumn<ClusterRow, String> similarityColumn = new TableColumn<>("Match detail");
         similarityColumn.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().similarity()));
         TableColumn<ClusterRow, Number> countColumn = new TableColumn<>("Files");
         countColumn.setCellValueFactory(value -> new SimpleIntegerProperty(value.getValue().files.size()));
@@ -706,9 +706,11 @@ public final class VaultDupeFxApplication extends Application {
             updateActionButtons();
             return;
         }
-        matchExplanation.setText(row.cluster.matchType() == MatchType.EXACT_BINARY
-                ? "Exact match: SHA-256 confirms these files have identical contents. Keeping one and moving another to the Recycle Bin can reclaim the duplicate file's size."
-                : "Visual suggestion: these images have similar 64-bit difference hashes. The percentage is hash-bit agreement, not a probability that they are duplicates. Compare the previews before taking action.");
+        matchExplanation.setText(switch (row.cluster.matchType()) {
+            case EXACT_BINARY -> "Exact match: SHA-256 confirms these files have identical contents. Keeping one and moving another to the Recycle Bin can reclaim the duplicate file's size.";
+            case PERCEPTUAL_IMAGE -> "Image suggestion: these pictures have similar visual hashes. The score is a similarity signal, not proof they are duplicates. Compare the previews before taking action.";
+            case SIMILAR_PRESENTATION -> "Presentation suggestion: slide text is substantially similar after normalization. Images, charts, formatting, and speaker notes are not compared. Review both decks before taking action.";
+        });
         fileTable.setItems(row.files);
         keeperPicker.setItems(row.files);
         keeperPicker.getSelectionModel().clearSelection();
@@ -968,9 +970,16 @@ public final class VaultDupeFxApplication extends Application {
             this.cluster = cluster;
             this.files = FXCollections.observableArrayList(cluster.files().stream().map(FileEntry::new).toList());
         }
-        String matchType() { return cluster.matchType() == MatchType.EXACT_BINARY ? "Identical files" : "Similar images"; }
-        String similarity() { return cluster.matchType() == MatchType.EXACT_BINARY
-                ? "SHA-256 same" : String.format(Locale.ROOT, "%.1f%% hash", cluster.similarityScore()); }
+        String matchType() { return switch (cluster.matchType()) {
+            case EXACT_BINARY -> "Identical files";
+            case PERCEPTUAL_IMAGE -> "Similar images";
+            case SIMILAR_PRESENTATION -> "Similar presentations";
+        }; }
+        String similarity() {
+            if (cluster.matchType() == MatchType.EXACT_BINARY) return "SHA-256 same";
+            String measure = cluster.matchType() == MatchType.PERCEPTUAL_IMAGE ? "image hash" : "slide text";
+            return String.format(Locale.ROOT, "%.1f%% %s", cluster.similarityScore(), measure);
+        }
         long wastedBytes() {
             if (files.size() < 2) return 0;
             if (cluster.matchType() == MatchType.EXACT_BINARY)
