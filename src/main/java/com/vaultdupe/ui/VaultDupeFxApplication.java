@@ -11,6 +11,10 @@ import com.vaultdupe.core.model.ScanState;
 import com.vaultdupe.core.strategy.ReclaimResult;
 import com.vaultdupe.db.DatabaseManager;
 import com.vaultdupe.db.ScanSessionSummary;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleIntegerProperty;
@@ -65,6 +69,7 @@ import javafx.scene.shape.TriangleMesh;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.PhongMaterial;
 import javafx.scene.transform.Rotate;
+import javafx.util.Duration;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
 
@@ -288,7 +293,13 @@ public final class VaultDupeFxApplication extends Application {
         Group rotating = new Group();
         Rotate pitch = new Rotate(-10, Rotate.X_AXIS);
         Rotate yaw = new Rotate(16, Rotate.Y_AXIS);
-        rotating.getTransforms().addAll(pitch, yaw);
+        Rotate idleSpin = new Rotate(0, Rotate.Y_AXIS);
+        rotating.getTransforms().addAll(pitch, yaw, idleSpin);
+        Timeline spin = new Timeline(
+                new KeyFrame(Duration.ZERO, new KeyValue(idleSpin.angleProperty(), 0)),
+                new KeyFrame(Duration.seconds(32), new KeyValue(idleSpin.angleProperty(), 360)));
+        spin.setCycleCount(Animation.INDEFINITE);
+        spin.play();
 
         PhongMaterial coreMaterial = new PhongMaterial(Color.web("#147c9d"));
         coreMaterial.setSpecularColor(Color.web("#b9f8ff"));
