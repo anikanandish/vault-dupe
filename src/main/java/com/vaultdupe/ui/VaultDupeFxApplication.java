@@ -35,6 +35,13 @@ import javafx.scene.chart.CategoryAxis;
 import javafx.scene.chart.NumberAxis;
 import javafx.scene.chart.PieChart;
 import javafx.scene.chart.XYChart;
+import javafx.scene.AmbientLight;
+import javafx.scene.DepthTest;
+import javafx.scene.Group;
+import javafx.scene.PerspectiveCamera;
+import javafx.scene.PointLight;
+import javafx.scene.SubScene;
+import javafx.scene.SceneAntialiasing;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.Tab;
@@ -50,6 +57,14 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
+import javafx.scene.shape.CullFace;
+import javafx.scene.shape.DrawMode;
+import javafx.scene.shape.MeshView;
+import javafx.scene.shape.Sphere;
+import javafx.scene.shape.TriangleMesh;
+import javafx.scene.paint.Color;
+import javafx.scene.paint.PhongMaterial;
+import javafx.scene.transform.Rotate;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
 
@@ -245,10 +260,133 @@ public final class VaultDupeFxApplication extends Application {
         HBox visualizations = new HBox(16, chartPanel, donutPanel);
         HBox.setHgrow(chartPanel, Priority.ALWAYS);
         donutPanel.setPrefWidth(270);
-        VBox content = new VBox(16, pageTitle, description, metrics, folderBar, scanControls,
+        VBox content = new VBox(16, buildHeroPanel(pageTitle, description), metrics, folderBar, scanControls,
                 visualizations, views, safetyNote);
         content.setPadding(new Insets(10, 28, 24, 28));
         return content;
+    }
+
+    private HBox buildHeroPanel(Label pageTitle, Label description) {
+        Label eyebrow = new Label("VAULTDUPE  /  STORAGE INTELLIGENCE");
+        eyebrow.getStyleClass().add("hero-kicker");
+        VBox copy = new VBox(7, eyebrow, pageTitle, description);
+        copy.setAlignment(Pos.CENTER_LEFT);
+        Region spacer = new Region();
+        HBox.setHgrow(copy, Priority.ALWAYS);
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        SubScene orb = buildInteractiveOrb();
+        HBox hero = new HBox(10, copy, spacer, orb);
+        hero.getStyleClass().add("hero-panel");
+        hero.setAlignment(Pos.CENTER_LEFT);
+        hero.setMinHeight(150);
+        hero.setPrefHeight(150);
+        hero.setPadding(new Insets(16, 22, 16, 22));
+        return hero;
+    }
+
+    private SubScene buildInteractiveOrb() {
+        Group rotating = new Group();
+        Rotate pitch = new Rotate(-10, Rotate.X_AXIS);
+        Rotate yaw = new Rotate(16, Rotate.Y_AXIS);
+        rotating.getTransforms().addAll(pitch, yaw);
+
+        PhongMaterial coreMaterial = new PhongMaterial(Color.web("#147c9d"));
+        coreMaterial.setSpecularColor(Color.web("#b9f8ff"));
+        coreMaterial.setSpecularPower(38);
+        Sphere core = new Sphere(42, 48);
+        core.setMaterial(coreMaterial);
+        rotating.getChildren().add(core);
+
+        MeshView outerRing = torus(75, 1.6, Color.web("#29d8ed"));
+        outerRing.getTransforms().addAll(new Rotate(63, Rotate.X_AXIS), new Rotate(-17, Rotate.Y_AXIS));
+        MeshView middleRing = torus(62, 1.05, Color.web("#5ca9ec"));
+        middleRing.getTransforms().add(new Rotate(78, Rotate.Y_AXIS));
+        rotating.getChildren().addAll(outerRing, middleRing);
+
+        AmbientLight ambient = new AmbientLight(Color.web("#8cbdd0"));
+        PointLight cyanLight = new PointLight(Color.web("#6beeff"));
+        cyanLight.setTranslateX(-75);
+        cyanLight.setTranslateY(-65);
+        cyanLight.setTranslateZ(-115);
+        PointLight blueLight = new PointLight(Color.web("#537fff"));
+        blueLight.setTranslateX(70);
+        blueLight.setTranslateY(30);
+        blueLight.setTranslateZ(-70);
+        Group world = new Group(rotating, ambient, cyanLight, blueLight);
+        world.setDepthTest(DepthTest.ENABLE);
+
+        SubScene scene = new SubScene(world, 210, 145, true, SceneAntialiasing.BALANCED);
+        scene.setFill(Color.TRANSPARENT);
+        PerspectiveCamera camera = new PerspectiveCamera(true);
+        camera.setNearClip(0.1);
+        camera.setFarClip(1200);
+        camera.setTranslateZ(-310);
+        scene.setCamera(camera);
+        double[] lastPointer = {105, 72};
+        scene.setOnMouseMoved(event -> {
+            double nx = event.getX() / Math.max(scene.getWidth(), 1) - 0.5;
+            double ny = event.getY() / Math.max(scene.getHeight(), 1) - 0.5;
+            yaw.setAngle(16 + nx * 44);
+            pitch.setAngle(-10 - ny * 34);
+        });
+        scene.setOnMousePressed(event -> {
+            lastPointer[0] = event.getX();
+            lastPointer[1] = event.getY();
+        });
+        scene.setOnMouseDragged(event -> {
+            yaw.setAngle(yaw.getAngle() + (event.getX() - lastPointer[0]) * 0.8);
+            pitch.setAngle(pitch.getAngle() - (event.getY() - lastPointer[1]) * 0.8);
+            lastPointer[0] = event.getX();
+            lastPointer[1] = event.getY();
+        });
+        scene.setOnMouseExited(event -> {
+            yaw.setAngle(16);
+            pitch.setAngle(-10);
+        });
+        scene.setAccessibleText("Interactive 3D VaultDupe orb. Move the pointer to tilt it.");
+        return scene;
+    }
+
+    private MeshView torus(double majorRadius, double tubeRadius, Color color) {
+        int around = 72;
+        int tube = 10;
+        TriangleMesh mesh = new TriangleMesh();
+        float[] points = new float[around * tube * 3];
+        int pointCursor = 0;
+        for (int i = 0; i < around; i++) {
+            double u = Math.PI * 2 * i / around;
+            for (int j = 0; j < tube; j++) {
+                double v = Math.PI * 2 * j / tube;
+                points[pointCursor++] = (float) ((majorRadius + tubeRadius * Math.cos(v)) * Math.cos(u));
+                points[pointCursor++] = (float) (tubeRadius * Math.sin(v));
+                points[pointCursor++] = (float) ((majorRadius + tubeRadius * Math.cos(v)) * Math.sin(u));
+            }
+        }
+        mesh.getPoints().setAll(points);
+        mesh.getTexCoords().setAll(0, 0);
+        int[] faces = new int[around * tube * 12];
+        int faceCursor = 0;
+        for (int i = 0; i < around; i++) {
+            int nextI = (i + 1) % around;
+            for (int j = 0; j < tube; j++) {
+                int nextJ = (j + 1) % tube;
+                int a = i * tube + j;
+                int b = nextI * tube + j;
+                int c = nextI * tube + nextJ;
+                int d = i * tube + nextJ;
+                int[] quad = {a, 0, b, 0, c, 0, a, 0, c, 0, d, 0};
+                for (int value : quad) faces[faceCursor++] = value;
+            }
+        }
+        mesh.getFaces().setAll(faces);
+        MeshView view = new MeshView(mesh);
+        PhongMaterial material = new PhongMaterial(color);
+        material.setSpecularColor(Color.web("#d8fbff"));
+        material.setSpecularPower(48);
+        view.setMaterial(material);
+        view.setCullFace(CullFace.NONE);
+        view.setDrawMode(DrawMode.FILL);
+        return view;
     }
 
     private VBox buildSidebar(Stage stage) {

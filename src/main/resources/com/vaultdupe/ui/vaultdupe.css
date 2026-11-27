@@ -6,6 +6,8 @@
 }
 .page-scroll, .page-scroll > .viewport { -fx-background-color: #0b1424; }
 .page-scroll:focused { -fx-background-insets: 0; }
+.hero-panel { -fx-background-color: linear-gradient(to right, #132b41, #14243a 68%, #11253b); -fx-background-radius: 13; -fx-border-color: #2c526d; -fx-border-radius: 13; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.26), 15, 0.12, 0, 3); }
+.hero-kicker { -fx-text-fill: #44d8e8; -fx-font-size: 10px; -fx-font-weight: bold; -fx-letter-spacing: 1.4px; }
 .top-header { -fx-background-color: #101d31; -fx-border-color: #263c53; -fx-border-width: 0 0 1 0; }
 .brand-mark {
     -fx-background-color: #25c6dc; -fx-background-radius: 12; -fx-min-width: 42; -fx-min-height: 42;
