@@ -92,6 +92,7 @@ public final class VaultDupeFxApplication extends Application {
     private final CategoryAxis typeAxis = new CategoryAxis();
     private final NumberAxis bytesAxis = new NumberAxis();
     private final BarChart<String, Number> typeChart = new BarChart<>(typeAxis, bytesAxis);
+    private final VBox typeBreakdown = new VBox(6);
     private final Button scanButton = new Button("Start scan");
     private final Button demoButton = new Button("Scan demo");
     private final Button cancelButton = new Button("Cancel");
@@ -361,7 +362,7 @@ public final class VaultDupeFxApplication extends Application {
     private VBox buildTypeChartPanel() {
         Label chartTitle = new Label("Storage by file type");
         chartTitle.getStyleClass().add("section-title");
-        Label chartHelp = new Label("Bars compare file types in this scan. Units switch between bytes, KB, MB, and GB to keep small and large folders readable.");
+        Label chartHelp = new Label("Bar height is total file size by type. The breakdown lists exact totals and file counts; hover over a bar for details.");
         chartHelp.getStyleClass().add("muted");
         chartHelp.setWrapText(true);
         typeAxis.setLabel("File type");
@@ -373,7 +374,7 @@ public final class VaultDupeFxApplication extends Application {
         typeChart.setBarGap(5);
         typeChart.setMinHeight(260);
         typeChart.setPrefHeight(340);
-        VBox chartPanel = new VBox(10, chartTitle, chartHelp, typeChart);
+        VBox chartPanel = new VBox(10, chartTitle, chartHelp, typeBreakdown, typeChart);
         chartPanel.getStyleClass().add("details-panel");
         chartPanel.setPadding(new Insets(18));
         VBox.setVgrow(typeChart, Priority.ALWAYS);
@@ -613,7 +614,30 @@ public final class VaultDupeFxApplication extends Application {
 
     private void updateTypeChart(List<FileRecord> files) {
         java.util.Map<com.vaultdupe.core.model.FileCategory, Long> totals = new java.util.EnumMap<>(com.vaultdupe.core.model.FileCategory.class);
-        for (FileRecord file : files) totals.merge(file.category(), file.sizeBytes(), Math::addExact);
+        java.util.Map<com.vaultdupe.core.model.FileCategory, Long> counts = new java.util.EnumMap<>(com.vaultdupe.core.model.FileCategory.class);
+        for (FileRecord file : files) {
+            totals.merge(file.category(), file.sizeBytes(), Math::addExact);
+            counts.merge(file.category(), 1L, Math::addExact);
+        }
+        typeBreakdown.getChildren().clear();
+        totals.entrySet().stream().sorted(java.util.Map.Entry.<com.vaultdupe.core.model.FileCategory, Long>comparingByValue().reversed())
+                .forEach(entry -> {
+                    var category = entry.getKey();
+                    long bytes = entry.getValue();
+                    long count = counts.getOrDefault(category, 0L);
+                    Label kind = new Label(category.name());
+                    kind.getStyleClass().add("type-breakdown-kind");
+                    Label fileCount = new Label(count + (count == 1 ? " file" : " files"));
+                    fileCount.getStyleClass().add("muted-small");
+                    Region spacer = new Region();
+                    HBox.setHgrow(spacer, Priority.ALWAYS);
+                    Label size = new Label(formatBytes(bytes));
+                    size.getStyleClass().add("type-breakdown-size");
+                    HBox row = new HBox(10, kind, fileCount, spacer, size);
+                    row.getStyleClass().add("type-breakdown-row");
+                    row.setAlignment(Pos.CENTER_LEFT);
+                    typeBreakdown.getChildren().add(row);
+                });
         long largestCategory = totals.values().stream().mapToLong(Long::longValue).max().orElse(0L);
         double divisor;
         String unit;
@@ -632,7 +656,17 @@ public final class VaultDupeFxApplication extends Application {
         }
         XYChart.Series<String, Number> series = new XYChart.Series<>();
         totals.entrySet().stream().sorted(java.util.Map.Entry.<com.vaultdupe.core.model.FileCategory, Long>comparingByValue().reversed())
-                .forEach(entry -> series.getData().add(new XYChart.Data<>(entry.getKey().name(), entry.getValue() / divisor)));
+                .forEach(entry -> {
+                    var category = entry.getKey();
+                    long bytes = entry.getValue();
+                    long count = counts.getOrDefault(category, 0L);
+                    XYChart.Data<String, Number> bar = new XYChart.Data<>(category.name(), bytes / divisor);
+                    bar.nodeProperty().addListener((observable, oldNode, node) -> {
+                        if (node != null) Tooltip.install(node, new Tooltip(category.name() + " · " + count
+                                + (count == 1 ? " file · " : " files · ") + formatBytes(bytes)));
+                    });
+                    series.getData().add(bar);
+                });
         typeChart.getData().setAll(List.of(series));
         bytesAxis.setLabel("Space used (" + unit + ")");
         bytesAxis.setForceZeroInRange(true);
