@@ -1,6 +1,34 @@
 # VaultDupe
 
-VaultDupe is a desktop storage analyzer for finding exact duplicate files and reviewing files that may be similar. It scans folders on your computer, helps you compare matches, and lets you choose what to do with them. A scan by itself never changes files.
+<p align="center">
+  <img src="docs/assets/vaultdupe-readme-banner.svg" alt="VaultDupe: local storage analysis — find the copies, compare carefully, choose what happens next" width="100%" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/anikanandish/vault-dupe/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20app-25c6dc?style=flat-square&logo=windows11&logoColor=white" alt="Download Windows app" /></a>
+  <img src="https://img.shields.io/badge/Java-17-3976a8?style=flat-square&logo=openjdk&logoColor=white" alt="Java 17" />
+  <img src="https://img.shields.io/badge/UI-JavaFX-214b73?style=flat-square" alt="JavaFX desktop UI" />
+  <img src="https://img.shields.io/badge/Scans-Local%20%26%20reviewable-168f9e?style=flat-square" alt="Local, reviewable scans" />
+</p>
+
+VaultDupe is a desktop storage analyzer for finding byte-identical files and reviewing files that may be similar. It scans folders locally, helps you compare matches, and leaves every cleanup decision to you.
+
+| 🔎 Find | 🧭 Review | 🧹 Choose |
+| --- | --- | --- |
+| Exact copies and similarity suggestions | Compare names, paths, sizes, and previews | Move a selected file to the Recycle Bin or use an exact-only hard link |
+
+<details>
+<summary><strong>Contents</strong></summary>
+
+- [Try the Windows app](#try-the-windows-app)
+- [What it finds](#what-it-finds)
+- [Review before cleanup](#review-before-cleanup)
+- [Demo examples](#demo-examples)
+- [Run from source](#run-from-source)
+- [How a scan works](#how-a-scan-works)
+- [Local data](#local-data)
+- [Project structure](#project-structure)
+</details>
 
 ## Try the Windows app
 
@@ -14,6 +42,26 @@ The portable package includes its Java runtime and demo files; you do not need t
 Each `v*` version tag starts a GitHub Actions workflow that builds the Windows ZIP and attaches it to a GitHub Release. If a release is not listed yet, check the repository’s **Actions** tab for the build status.
 
 ## What it finds
+
+```mermaid
+flowchart LR
+    A[Choose a folder] --> B[Scan locally]
+    B --> C{Compare files}
+    C -->|SHA-256 exact| D[Identical match]
+    C -->|Image or document similarity| E[Review suggestion]
+    D --> F[Choose files and action]
+    E --> F
+    F --> G[Recycle Bin]
+    F --> H[Hard link · exact matches only]
+    classDef exact fill:#123c4b,stroke:#25c6dc,color:#eaf4ff
+    classDef suggestion fill:#17304a,stroke:#438dd0,color:#eaf4ff
+    classDef action fill:#14243a,stroke:#39b9b5,color:#eaf4ff
+    class D exact
+    class E suggestion
+    class G,H action
+```
+
+The groups below use different comparison methods. Similarity results are prompts for human review, not automatic cleanup instructions.
 
 | Result | How it is compared | What the score means |
 | --- | --- | --- |
