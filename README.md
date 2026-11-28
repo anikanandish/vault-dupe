@@ -1,71 +1,89 @@
 # VaultDupe
 
-VaultDupe is a Java 17 storage analyzer and duplicate finder. The backend scans a selected folder, reports exact and visually similar image groups, caches scan hashes in SQLite, and keeps scan history. Scanning is read-only: it does not modify or remove files.
+VaultDupe is a desktop storage analyzer for finding exact duplicate files and reviewing files that may be similar. It scans folders on your computer, helps you compare matches, and lets you choose what to do with them. A scan by itself never changes files.
 
-## Share the Windows app
+## Try the Windows app
 
-Download the latest portable Windows build from [GitHub Releases](https://github.com/anikanandish/vault-dupe/releases/latest). Extract the ZIP, then double-click **Start VaultDupe.bat**. The package includes Java and the demo folder, so friends do not need to install Java or Maven. It scans folders locally on their own computer; the app is not a browser-hosted service.
+1. Open the [latest GitHub Release](https://github.com/anikanandish/vault-dupe/releases/latest) and download `VaultDupe-Windows.zip`.
+2. Extract the whole ZIP to a folder where you have write access.
+3. Double-click **Start VaultDupe.bat**.
+4. Click **Scan demo** to explore the included examples, or **Choose folder** to scan one of your own folders.
 
-Each `v*` Git tag triggers a Windows package build and publishes it as a GitHub Release.
+The portable package includes its Java runtime and demo files; you do not need to install Java or Maven. Scans run locally on your computer. VaultDupe is a desktop app, not a website that uploads or scans your files.
 
-## Build and run
+Each `v*` version tag starts a GitHub Actions workflow that builds the Windows ZIP and attaches it to a GitHub Release. If a release is not listed yet, check the repository’s **Actions** tab for the build status.
 
-From the repository root in PowerShell, launch the desktop application with:
+## What it finds
+
+| Result | How it is compared | What the score means |
+| --- | --- | --- |
+| **Identical files** | SHA-256 content hashes, with a short hash used to narrow candidates first | A confirmed match means the file contents are byte-for-byte identical. |
+| **Similar images** | A 64-bit perceptual difference hash and Hamming distance | The percentage is hash-bit agreement, not the probability that two pictures are duplicates. Review both previews. |
+| **Similar documents** | Normalized text from DOCX, PPTX, and text-based PDF files, compared with three-word shingles | The percentage is Jaccard overlap. It does not compare formatting or prove that documents are interchangeable. |
+
+Similar-image and similar-document results are review suggestions. They can include false positives. Hard-link recovery is available only for byte-identical files.
+
+## Review before cleanup
+
+- Select a match group to compare its files, then explicitly choose the copy to keep and the file to act on.
+- **Move to Recycle Bin** asks the operating system to move the selected file to its trash or Recycle Bin. If that operation is unavailable, VaultDupe reports a failure instead of permanently deleting the file.
+- **Replace with hard link** is limited to exact matches. VaultDupe verifies the file contents before replacing the selected copy; hard links can fail across file systems or when the operating system blocks them.
+- **Possible space** estimates the size of extra copies if you keep one file per group. Treat it as an estimate, especially for similar files.
+- The selected-folder cleanup circle shows the estimated duplicate bytes as a share of the scanned folder. Files moved to the Recycle Bin may still occupy drive space until the bin is emptied.
+
+## Demo examples
+
+The repository’s `demo-files` folder includes examples of:
+
+- exact byte-for-byte copies
+- re-encoded and resized images
+- a subtly edited image pair
+- similar documents
+- unrelated files for comparison
+
+The examples are separated into folders so you can scan the whole demo or inspect one condition at a time. Use **Scan demo** from the desktop app when running from the repository.
+
+For a presentation walkthrough, see [Demo walkthrough](docs/DEMO_WALKTHROUGH.md).
+
+## Run from source
+
+Requirements: JDK 17 and Maven. From the repository root, run the JavaFX desktop app:
 
 ```powershell
 mvn javafx:run
 ```
 
-Choose a folder in the app and click **Start scan**. The desktop screen includes duplicate groups, image previews, a size-proportional storage map, progress and cancellation, scan history, and explicit recycle-bin/hard-link actions. To run the command-line scanner instead:
+To use the command-line scanner on a folder:
 
 ```powershell
 mvn exec:java "-Dexec.args=C:\Users\your-name\Downloads"
 ```
 
-Replace the example folder with an existing directory. View the last 20 scans from the command line with:
+Replace the example path with a directory that exists on your computer. To print the 20 most recent scans:
 
 ```powershell
 mvn exec:java "-Dexec.args=--history"
 ```
 
-The local database is `data/vaultdupe.db`; Maven's project cache is in the ignored `.tools/m2repo` directory. No scan fixture or test data is created by the application.
+## How a scan works
 
-## Scan pipeline
+1. Walks regular files without following symbolic links. Unreadable paths are skipped and reported as warnings.
+2. Groups candidates by size and compares a SHA-256 digest of the first 4 KiB to reduce unnecessary full-file reads.
+3. Streams SHA-256 over remaining candidates. A cached digest is reused only when the path, size, and last-modified time still match.
+4. For supported images, decodes a small sample and computes a difference hash. Nearby hashes become visual-match suggestions.
+5. For DOCX, PPTX, and text-based PDFs, extracts and normalizes text, then compares three-word phrases. A Jaccard score of at least 76% is reported as a suggestion.
+6. Saves scan results and recovery-action audit records in a local SQLite database.
 
-1. Traverse regular files without following symbolic links. Unreadable paths are skipped and reported as warnings.
-2. Group files by size, then compare a SHA-256 digest of the first 4 KiB to reduce full-file reads.
-3. Stream SHA-256 only for remaining candidates. Reuse a cached digest only when path, size, and last-modified time still match.
-4. For supported images, decode a small sampled image, compute a 64-bit difference hash, and use Hamming distance (default maximum 5) to suggest visually similar images. This is approximate matching; review its results before taking action.
-5. For non-identical DOCX, PPTX, and text-based PDF files, extract text, normalize it, and compare three-word shingles. Files scoring at least 76% Jaccard similarity are suggestions for review. PPTX slide text comes from the Office Open XML package; PDF text uses Apache PDFBox. PDFs over 250 pages and documents over 200 MiB are skipped with a warning. The scanner does not compare images, charts, layout, speaker notes, or animation, and its score is not proof that two documents are interchangeable.
-6. Persist the scan outcome, counts, elapsed timestamps, match types, and warnings in the scan history tables.
+The scanner does not compare document images, charts, slide layout, formatting, speaker notes, or animation. It cannot read image-only PDFs. PDFs over 250 pages and documents over 200 MiB are skipped with a warning.
 
-The async `StorageEngineService` exposes progress callbacks, cancellation, scan options, recent history, and explicit reclaim operations to the JavaFX UI.
+## Local data
 
-## Recovery actions
+Scan history, hash caches, and recovery audit records are stored in `data/vaultdupe.db` relative to the app’s working folder. The database and its SQLite sidecar files are local and excluded from Git.
 
-Recovery is a separate, explicit API action and never runs automatically after a scan:
+## Project structure
 
-- **Trash** asks the operating system to move the selected file to its trash/recycle bin. It fails if desktop trash support is unavailable; it never falls back to permanent deletion.
-- **Hard link** is restricted to byte-identical files. It verifies both SHA-256 digests, creates and verifies a temporary link beside the duplicate, then replaces the duplicate path. It may fail across file systems, when files are locked, or where the OS disallows hard links.
-- Every requested recovery action is recorded as pending before touching the file, then recorded as successful or failed in `deletion_audit_log`.
-
-Perceptual matches are review suggestions; the hard-link strategy independently verifies exact bytes before acting.
-
-## Database
-
-SQLite tables: `scan_sessions`, `duplicate_groups`, `duplicate_items`, `hash_cache`, `image_hash_cache`, and `deletion_audit_log`. The database and WAL files are local and ignored by Git.
-## Demo folder
-
-The `demo-files` folder includes independent examples for exact byte copies, re-encoded images, resized images, a subtle visual edit, and unrelated files. Start the desktop app from this repository and click **Scan demo**; the demo folder is selected automatically. Use **Choose folder** to browse elsewhere.
-
-For a ready-to-follow class presentation, see [the demo walkthrough](docs/DEMO_WALKTHROUGH.md).
-
-## Understanding scan results
-
-- **Identical files**: SHA-256 confirms the file contents are byte-for-byte identical. If you choose, you can keep one and move another to the Recycle Bin. The scan itself never changes files.
-- **Similar images**: the scanner compares a 64-bit difference hash (dHash). The displayed percentage means hash-bit agreement, not a probability or proof that pictures are duplicates. Always compare the previews; visual matches cannot be hard-linked by this app.
-- **Similar documents**: the scanner compares normalized extracted text from DOCX, PPTX, and text-based PDFs. The percentage is Jaccard overlap of three-word phrases. It does not inspect visual content, layout, or formatting, and it cannot read image-only PDFs; review both files before moving anything. Hard links remain limited to exact SHA-256 matches.
-- **Possible space**: an estimate assuming you decide to keep one file from each group. For visual matches it is only a rough upper bound, since the images may be meaningfully different.
-- **Selected-folder cleanup circle**: the percentage is the estimated duplicate bytes as a share of the latest scan's total bytes. After moving a file to the Recycle Bin, the circle shows the remaining estimate and how much left the selected folder this session. Recycle Bin contents still occupy drive space until emptied. It updates after scans and recovery actions, not on a timer.
-- **Keep this file / File to act on**: choose both explicitly. The app no longer preselects a file that might be moved.
-- **Skipped files and warnings**: files that could not be read, changed during scanning, or could not be decoded as images. They are not files the app is asking to remove.
+- `core/engine` — folder walking and exact, image, and document comparison
+- `core/hash` — perceptual image hash calculation
+- `core/strategy` — explicit Recycle Bin and hard-link actions
+- `db` — local SQLite history, cache, and audit records
+- `ui` — JavaFX dashboard and storage map
