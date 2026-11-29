@@ -894,7 +894,7 @@ public final class VaultDupeFxApplication extends Application {
             return;
         }
         matchExplanation.setText(switch (row.cluster.matchType()) {
-            case EXACT_BINARY -> "Exact match: SHA-256 confirms these files have identical contents. Keeping one and moving another to the Recycle Bin can reclaim the duplicate file's size.";
+            case EXACT_BINARY -> "Exact match: SHA-256 confirms these files have identical contents. SHA-256 can detect changes against a trusted earlier hash; VaultDupe currently uses it to compare copies, not as a separate tamper-check feature.";
             case PERCEPTUAL_IMAGE -> "Image suggestion: these pictures have similar visual hashes. The score is a similarity signal, not proof they are duplicates. Compare the previews before taking action.";
             case SIMILAR_PRESENTATION -> "Presentation suggestion: slide text is substantially similar after normalization. Images, charts, formatting, and speaker notes are not compared. Review both decks before taking action.";
             case SIMILAR_DOCUMENT -> "Document suggestion: extracted text is substantially similar after normalization. Images, layout, tables, and formatting may differ. Review both documents before taking action.";

@@ -18,7 +18,7 @@ final class FileWalker {
     ScanSnapshot walk(Path root, BooleanSupplier cancelled, Consumer<ScanProgress> progress) throws IOException {
         Path normalized = root.toAbsolutePath().normalize();
         if (!Files.isDirectory(normalized, LinkOption.NOFOLLOW_LINKS))
-            throw new IOException("Scan path is not a directory: " + normalized);
+            throw new InvalidScanRootException(normalized);
         List<FileRecord> files = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         long[] skipped = {0};

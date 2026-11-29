@@ -27,6 +27,7 @@ VaultDupe is a desktop storage analyzer for finding byte-identical files and rev
 - [Run from source](#run-from-source)
 - [How a scan works](#how-a-scan-works)
 - [Local data](#local-data)
+- [Requirements and design](docs/REQUIREMENTS_AND_DESIGN.md)
 - [Project structure](#project-structure)
 </details>
 
@@ -68,6 +69,8 @@ The groups below use different comparison methods. Similarity results are prompt
 | **Identical files** | SHA-256 content hashes, with a short hash used to narrow candidates first | A confirmed match means the file contents are byte-for-byte identical. |
 | **Similar images** | A 64-bit perceptual difference hash and Hamming distance | The percentage is hash-bit agreement, not the probability that two pictures are duplicates. Review both previews. |
 | **Similar documents** | Normalized text from DOCX, PPTX, and text-based PDF files, compared with three-word shingles | The percentage is Jaccard overlap. It does not compare formatting or prove that documents are interchangeable. |
+
+SHA-256 is used here to compare scanned files with each other. It can also help verify that a file has not changed when its current hash is compared with a trusted hash saved earlier. VaultDupe does not currently provide that separate trusted-baseline tamper check.
 
 Similar-image and similar-document results are review suggestions. They can include false positives. Hard-link recovery is available only for byte-identical files.
 
