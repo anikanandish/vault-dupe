@@ -27,6 +27,7 @@ VaultDupe is a desktop storage analyzer for finding byte-identical files and rev
 - [Run from source](#run-from-source)
 - [How a scan works](#how-a-scan-works)
 - [Local data](#local-data)
+- [Future enhancements](#future-enhancements)
 - [Requirements and design](docs/REQUIREMENTS_AND_DESIGN.md)
 - [Project structure](#project-structure)
 </details>
@@ -130,6 +131,10 @@ The scanner does not compare document images, charts, slide layout, formatting, 
 ## Local data
 
 Scan history, hash caches, and recovery audit records are stored in `data/vaultdupe.db` relative to the app’s working folder. The database and its SQLite sidecar files are local and excluded from Git.
+
+## Future enhancements
+
+- **Selective scan-history cleanup:** add a way to select one or more history entries and delete only those selected records, with a confirmation prompt before deletion. This would remove saved scan history only; it would not delete scanned files or empty the system Recycle Bin. This feature is planned and is not available in the current app.
 
 ## Project structure
 
